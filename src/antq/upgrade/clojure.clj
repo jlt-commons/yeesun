@@ -98,6 +98,22 @@
       :else
       loc)))
 
+(defmethod replace-versions :git-sha-add-tag
+  [loc {:keys [version latest-version]}]
+  (let [tag-loc (or (z/find-value loc z/right :git/tag)
+                    (z/find-value loc z/right :tag))
+        sha-loc (or (z/find-value loc z/right :git/sha)
+                    (z/find-value loc z/right :sha))]
+    (if (and (nil? tag-loc)
+             sha-loc
+             (= version (some-> sha-loc z/right z/sexpr)))
+      (let [tag-key (if (= :git/sha (z/sexpr sha-loc)) :git/tag :tag)]
+        ;; insert-left puts the tag pair, then the original key, on the same line
+        (-> sha-loc
+            (z/insert-left tag-key)
+            (z/insert-left latest-version)))
+      loc)))
+
 (defn upgrade-dep
   [loc version-checked-dep]
   (let [name-set (u.dep/name-candidates (:name version-checked-dep))]

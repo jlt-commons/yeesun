@@ -16,6 +16,21 @@
            ;; Remove annotated tags
            (remove #(str/ends-with? % "^{}"))))
 
+(defn extract-tag-commits
+  "Returns {tag-name commit-sha}. An annotated tag maps to its peeled `^{}` sha."
+  [ls-remote-resp]
+  (->> (:out ls-remote-resp)
+       (str/split-lines)
+       (keep (fn [line]
+               (let [[sha ref-name] (str/split line #"\t" 2)]
+                 (when (and sha ref-name (str/starts-with? ref-name "refs/tags/"))
+                   [(str/replace ref-name #"^refs/tags/" "") sha]))))
+       (reduce (fn [acc [ref-name sha]]
+                 (if (str/ends-with? ref-name "^{}")
+                   (assoc acc (str/replace ref-name #"\^\{\}$" "") sha)
+                   (update acc ref-name #(or % sha))))
+               {})))
+
 (defn- same-tag?
   [ref-name s]
   (or (= ref-name s)
@@ -64,6 +79,14 @@
   [url]
   (-> (ls-remote url)
       (extract-tags)))
+
+(defn- tag-commits*
+  [url]
+  (some-> (ls-remote url)
+          (extract-tag-commits)))
+
+(def tag-commits
+  (memoize tag-commits*))
 
 (def tags-by-ls-remote
   (memoize tags-by-ls-remote*))

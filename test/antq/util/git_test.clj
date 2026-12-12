@@ -63,3 +63,8 @@
     (t/is (nil? (sut/find-tag "dummy" nil)))
     (t/is (nil? (sut/find-tag nil "1")))
     (t/is (nil? (sut/find-tag nil nil)))))
+
+(t/deftest extract-tag-commits-test
+  (t/is (= {"v1" "aaa" "v2" "ccc"}
+           (sut/extract-tag-commits
+            {:out "aaa\trefs/tags/v1\nbbb\trefs/tags/v2\nccc\trefs/tags/v2^{}\nddd\tHEAD\n"}))))
