@@ -57,11 +57,11 @@
          (mapv (fn [dep]
                  (let [url (get-in dep [:extra :url])
                        commits (when url
-                           (try
-                             (u.git/tag-commits url)
-                             (catch Throwable e
-                               (log/error (format "Could not read tags of %s: %s" url (ex-message e)))
-                               nil)))]
+                                 (try
+                                   (u.git/tag-commits url)
+                                   (catch Throwable e
+                                     (log/error (format "Could not read tags of %s: %s" url (ex-message e)))
+                                     nil)))]
                    (cond
                      (nil? commits)
                      (entry dep nil "tags-unreadable")
