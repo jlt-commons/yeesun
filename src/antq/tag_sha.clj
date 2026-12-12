@@ -1,5 +1,6 @@
 (ns ^:no-doc antq.tag-sha
   (:require
+   [antq.log :as log]
    [antq.upgrade :as upgrade]
    [antq.upgrade.clojure]
    [antq.util.git :as u.git]
@@ -55,7 +56,12 @@
          (filter #(and (= :clojure (:project %)) (= :git-sha (:type %))))
          (mapv (fn [dep]
                  (let [url (get-in dep [:extra :url])
-                       commits (when url (u.git/tag-commits url))]
+                       commits (when url
+                           (try
+                             (u.git/tag-commits url)
+                             (catch Throwable e
+                               (log/error (format "Could not read tags of %s: %s" url (ex-message e)))
+                               nil)))]
                    (cond
                      (nil? commits)
                      (entry dep nil "tags-unreadable")
