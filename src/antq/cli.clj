@@ -184,6 +184,10 @@
    {:coerce boolean
     :desc "Jolt projects: with --upgrade, change only jolt-lang/jolt pins and tagged git deps; report the rest"}
 
+   :tag-bare-shas
+   {:coerce boolean
+    :desc "Add the matching :git/tag to git deps pinned by sha alone; with --upgrade, write it"}
+
    :download
    {:coerce boolean
     :desc "Download updated dependencies"}
@@ -361,7 +365,7 @@
        "\n"
        (format-opts {:spec cli-options :opts opts
                      ;; match order from README, exclude deprecated and undocumented options
-                     :order [:upgrade :force :jolt :exclude
+                     :order [:upgrade :force :jolt :tag-bare-shas :exclude
                              :directory :exclude-cwd :file
                              :focus :skip
                              :error-format :reporter :no-progress :no-color :download :ignore-locals

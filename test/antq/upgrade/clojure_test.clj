@@ -5,13 +5,14 @@
    [antq.test-helper :as h]
    [antq.test-report]
    [antq.upgrade :as upgrade]
-   [antq.upgrade.clojure]
+   [antq.upgrade.clojure :refer [upgrade-dep] :rename {upgrade-dep upgrade-dep*}]
    [antq.util.git :as u.git]
    [clojure.edn :as edn]
    [clojure.java.io :as io]
    [clojure.test :as t]
    [matcher-combinators.matchers :as m]
-   [matcher-combinators.test]))
+   [matcher-combinators.test]
+   [rewrite-clj.zip :as z]))
 
 (def ^:private dummy-java-dep
   (r/map->Dependency {:project :clojure
@@ -318,3 +319,31 @@
     (t/is (match?
            (m/nested-equals #{{:name "foo/bar" :version {:- "1.0.0" :+ "9.0.0"}}})
            (h/diff-deps from-deps to-deps)))))
+
+(t/deftest add-tag-test
+  (let [dep {:type :git-sha-add-tag :name "foo/bar" :version "abc1234" :latest-version "v1.0.0"}
+        up (fn [s] (z/root-string (upgrade-dep* (z/of-string s) dep)))]
+    (t/testing "inline"
+      (t/is (= "{:deps {foo/bar {:git/url \"u\" :git/tag \"v1.0.0\" :git/sha \"abc1234\"}}}"
+               (up "{:deps {foo/bar {:git/url \"u\" :git/sha \"abc1234\"}}}"))))
+    (t/testing "multi-line keeps the line break"
+      (t/is (= "{:deps {foo/bar {:git/url \"u\"\n                  :git/tag \"v1.0.0\" :git/sha \"abc1234\"}}}"
+               (up "{:deps {foo/bar {:git/url \"u\"\n                  :git/sha \"abc1234\"}}}"))))
+    (t/testing "legacy :sha"
+      (t/is (= "{:deps {foo/bar {:git/url \"u\" :tag \"v1.0.0\" :sha \"abc1234\"}}}"
+               (up "{:deps {foo/bar {:git/url \"u\" :sha \"abc1234\"}}}"))))
+    (t/testing "deps and alias both tagged"
+      (t/is (= (str "{:deps {foo/bar {:git/url \"u\" :git/tag \"v1.0.0\" :git/sha \"abc1234\"}}"
+                    " :aliases {:test {:extra-deps {foo/bar {:git/url \"u\" :git/tag \"v1.0.0\" :git/sha \"abc1234\"}}}}}")
+               (up (str "{:deps {foo/bar {:git/url \"u\" :git/sha \"abc1234\"}}"
+                        " :aliases {:test {:extra-deps {foo/bar {:git/url \"u\" :git/sha \"abc1234\"}}}}}")))))
+    (t/testing "other sha untouched"
+      (let [s "{:aliases {:test {:extra-deps {foo/bar {:git/url \"u\" :git/sha \"9999999\"}}}}}"]
+        (t/is (= s (up s)))))
+    (t/testing "already tagged, and idempotent"
+      (let [s "{:deps {foo/bar {:git/url \"u\" :git/tag \"v0.9.0\" :git/sha \"abc1234\"}}}"]
+        (t/is (= s (up s)))
+        (t/is (= s (up (up s))))))
+    (t/testing "second pass over fresh output changes nothing"
+      (let [once (up "{:deps {foo/bar {:git/url \"u\" :git/sha \"abc1234\"}}}")]
+        (t/is (= once (up once)))))))
