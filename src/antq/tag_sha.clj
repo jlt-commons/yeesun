@@ -1,5 +1,8 @@
 (ns ^:no-doc antq.tag-sha
   (:require
+   [antq.upgrade :as upgrade]
+   [antq.upgrade.clojure]
+   [antq.util.git :as u.git]
    [clojure.string :as str]
    [version-clj.core :as version]))
 
@@ -20,12 +23,54 @@
 
 (defn matching-tag
   "Returns the tag whose commit starts with `sha`, or nil. When several tags
-  match, the highest by version-clj wins, then the lexically greater name."
+  match, the highest by version-clj wins, then the lexically greater name.
+  Returns nil when the matching tags point at more than one commit, because
+  `sha` is then an ambiguous prefix and a tag could name a different commit."
   [tag-commits sha]
   (when (and (string? sha) (<= min-sha-length (count sha)))
-    (some->> tag-commits
-             (filter (fn [[_ commit]] (str/starts-with? commit sha)))
+    (let [matches (filter (fn [[_ commit]] (str/starts-with? commit sha)) tag-commits)]
+      (when (= 1 (count (distinct (map second matches))))
+        (->> matches
              (map first)
-             (seq)
              (sort compare-tags)
-             (last))))
+             (last))))))
+
+(defn- entry
+  [dep tag result]
+  {:name (:name dep)
+   :file (str (:file dep))
+   :sha (:version dep)
+   :tag tag
+   :result result})
+
+(defn tag-bare-shas!
+  "For each Clojure git dep pinned by sha alone, looks for the tag on that
+  commit. With `:upgrade`, writes the tag in front of `:git/sha`. Returns one
+  entry per dep: {:name :file :sha :tag :result}, where :result is \"tagged\",
+  \"taggable\", \"no-tag\" or \"tags-unreadable\". An ambiguous short sha
+  is \"no-tag\"."
+  [deps options]
+  (let [written (volatile! #{})]
+    (->> deps
+         (filter #(and (= :clojure (:project %)) (= :git-sha (:type %))))
+         (mapv (fn [dep]
+                 (let [url (get-in dep [:extra :url])
+                       commits (when url (u.git/tag-commits url))]
+                   (cond
+                     (nil? commits)
+                     (entry dep nil "tags-unreadable")
+
+                     :else
+                     (if-let [tag (matching-tag commits (:version dep))]
+                       (if (:upgrade options)
+                         (let [k [(:file dep) (:name dep) (:version dep)]]
+                           ;; the first write tags every occurrence of this pin
+                           (when-not (contains? @written k)
+                             (spit (:file dep)
+                                   (upgrade/upgrader (assoc dep
+                                                            :type :git-sha-add-tag
+                                                            :latest-version tag)))
+                             (vswap! written conj k))
+                           (entry dep tag "tagged"))
+                         (entry dep tag "taggable"))
+                       (entry dep nil "no-tag")))))))))

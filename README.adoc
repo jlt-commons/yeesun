@@ -293,6 +293,20 @@ Without <<opt-upgrade>>, `--jolt` changes nothing.
 
 A Jolt pin that is detected but can't be rewritten in place (a quoted `uses:`, `with:` placed before `uses:`, a flow-style `env: {...}`, a quoted key or a YAML float such as `0.10`) is not counted as upgraded: `antq` logs an error naming the file and leaves the dep in the outdated set.
 
+[[opt-tag-bare-shas]]
+=== --tag-bare-shas
+Looks at the git deps in `deps.edn` and `bb.edn` that are pinned by `:git/sha` alone, and finds the tag on each commit with `git ls-remote`.
+With <<opt-upgrade>>, it writes `:git/tag` in front of `:git/sha`, and the sha itself doesn't change.
+Without <<opt-upgrade>>, nothing is written.
+The outdated check doesn't run, and neither do <<opt-jolt>>, the reporters or the prompts.
+
+The last line of stdout is a JSON array with one entry per bare-sha git dep, like `[{"name":"foo/bar","file":"deps.edn","sha":"abc1234","tag":"v1.0.0","result":"taggable"}]`.
+`result` is one of `tagged` (written), `taggable` (found but not written), `no-tag` (no tag on that commit, or a short sha that matches more than one commit) or `tags-unreadable` (`git ls-remote` failed or the dep has no `:git/url`).
+When several tags point at one commit, the highest version wins.
+The exit code is 1 when any entry is `tagged` or `taggable`, otherwise 0.
+
+The https://github.com/jlt-commons/ci-builds[ci-builds] `pins` lane uses this option.
+
 [[opt-exclude]]
 === --exclude=<artifact-name[@version]> ...
 Skip version checking for specified artifacts or versions.

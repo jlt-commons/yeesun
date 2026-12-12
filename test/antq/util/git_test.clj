@@ -68,3 +68,12 @@
   (t/is (= {"v1" "aaa" "v2" "ccc"}
            (sut/extract-tag-commits
             {:out "aaa\trefs/tags/v1\nbbb\trefs/tags/v2\nccc\trefs/tags/v2^{}\nddd\tHEAD\n"}))))
+
+(t/deftest extract-tag-commits-edge-test
+  (t/testing "nil :out"
+    (t/is (empty? (sut/extract-tag-commits {:out nil})))
+    (t/is (empty? (sut/extract-tag-commits nil))))
+  (t/testing "peeled line before the plain line still wins"
+    (t/is (= {"v2" "ccc"}
+             (sut/extract-tag-commits
+              {:out "ccc\trefs/tags/v2^{}\nbbb\trefs/tags/v2\n"})))))

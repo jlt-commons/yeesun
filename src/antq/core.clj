@@ -34,6 +34,7 @@
    [antq.report.format]
    [antq.report.json]
    [antq.report.table]
+   [antq.tag-sha :as tag-sha]
    [antq.upgrade :as upgrade]
    [antq.upgrade.boot]
    [antq.upgrade.circle-ci]
@@ -57,6 +58,7 @@
    [antq.ver.github-tag]
    [antq.ver.java]
    [babashka.fs :as fs]
+   [clojure.data.json :as json]
    [clojure.string :as str]
    [version-clj.core :as version])
   (:import
@@ -468,15 +470,21 @@
           (if-not (seq deps)
             (do (log/error "No dependencies found to analyze")
                 (system-exit 1))
-            (let [outdated (antq opts deps)]
-              (report/reporter outdated opts)
-              (cond-> outdated
-                (:upgrade opts)
-                (-> (upgrade/upgrade! opts)
-                    ;; get non-upgraded deps
-                    (get false))
-                :always
-                (exit)))))))))
+            (if (:tag-bare-shas opts)
+              (let [entries (tag-sha/tag-bare-shas! deps opts)]
+                (println (json/write-str entries))
+                (system-exit (if (some #(contains? #{"tagged" "taggable"} (:result %)) entries)
+                               1
+                               0)))
+              (let [outdated (antq opts deps)]
+                (report/reporter outdated opts)
+                (cond-> outdated
+                  (:upgrade opts)
+                  (-> (upgrade/upgrade! opts)
+                      ;; get non-upgraded deps
+                      (get false))
+                  :always
+                  (exit))))))))))
 
 (defn latest
   "Entrypoint for finding latest version of a library via -X cli usage.
