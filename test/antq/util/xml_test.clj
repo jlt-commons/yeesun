@@ -1,8 +1,8 @@
 (ns antq.util.xml-test
   (:require
+   [antq.impl.resolver :as resolver]
    [antq.test-report]
    [antq.util.xml :as sut]
-   [clojure.data.xml :as xml]
    [clojure.java.io :as io]
    [clojure.test :as t]
    [matcher-combinators.test]))
@@ -11,7 +11,7 @@
   (-> "util/xml/dummy.xml"
       io/resource
       slurp
-      xml/parse-str
+      resolver/parse-xml
       xml-seq))
 
 (def ^:private test-entries

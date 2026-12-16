@@ -3,19 +3,18 @@
   (:require
    [antq.constant :as const]
    [antq.constant.project-file :as const.project-file]
+   [antq.impl.resolver :as resolver]
    [antq.record :as r]
    [antq.util.dep :as u.dep]
    [antq.util.file :as u.file]
    [babashka.fs :as fs]
    [clojure.edn :as edn]
    [clojure.string :as str]
-   [clojure.tools.deps.edn :as deps-edn]
-   [clojure.tools.deps.extensions.git :as git]
    [clojure.walk :as walk]))
 
 (defn user-deps-repository
   []
-  (let [file (deps-edn/user-deps-path)]
+  (let [file (resolver/user-deps-path)]
     (when (fs/exists? file)
       (-> file fs/slurp edn/read-string :mvn/repos))))
 
@@ -66,7 +65,7 @@
   (if (and (map? opt)
            (some #{:tag :sha :git/tag :git/sha} (keys opt))
            (not (:git/url opt)))
-    (if-let [git-dep (git/auto-git-url dep-name)]
+    (if-let [git-dep (resolver/auto-git-url dep-name)]
       (assoc opt :git/url git-dep)
       opt)
     opt))

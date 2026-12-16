@@ -85,3 +85,37 @@ jobs:
 
       - name: run unit tests
         run: bb test-bb
+
+  test-jolt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Jolt
+        uses: jlt-commons/setup-jolt@v1
+        with:
+          version: 0.8.35
+
+      - name: Jolt deps cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.jolt/gitlibs
+          key: joltdeps-${{ hashFiles('deps.edn', 'jolt/deps.edn') }}
+          restore-keys: joltdeps-
+
+      - name: Install libyaml
+        run: dpkg -s libyaml-0-2 >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libyaml-0-2; }
+
+      - name: run unit tests
+        run: jolt -M:jolt-test
+
+      - name: build the binary and run it
+        run: |
+          mkdir -p target
+          (cd jolt && jolt build -m antq.core -o ../target/yeesun)
+          target/yeesun --version
+          target/yeesun --jolt --no-changes --reporter=json --directory jolt > report.json || test $? -eq 1
+          tail -n 1 report.json | jq -e 'type == "array"'

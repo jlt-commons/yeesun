@@ -32,7 +32,7 @@
              (pom-dep cust {:name "foo/core" :version "1.1.0"})])
            (sort-by (juxt :type :name :version) deps)))))
 
-(t/deftest load-deps-with-properties-test
+(t/deftest ^:effective-pom load-deps-with-properties-test
   (let [file "test/resources/dep/test_pom_properties.xml"
         deps (sut/load-deps file)
         cust {:file file
@@ -45,7 +45,7 @@
              (pom-dep cust {:name "org.tcrawley/dynapath" :version "1.0.0"})])
            (sort-by (juxt :type :name :version) deps)))))
 
-(t/deftest load-deps-with-parent-child-pom-test
+(t/deftest ^:effective-pom load-deps-with-parent-child-pom-test
   (let [file "test/resources/dep/child_pom/child/pom.xml"
         deps (sut/load-deps file)
         cust {:file file

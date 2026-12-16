@@ -1,16 +1,16 @@
 (ns ^:no-doc antq.dep.clojure.tool
   (:require
+   [antq.impl.resolver :as resolver]
    [antq.record :as r]
    [antq.util.file :as u.file]
    [babashka.fs :as fs]
-   [clojure.edn :as edn]
-   [clojure.tools.deps.edn :as deps-edn])
+   [clojure.edn :as edn])
   (:import
    java.io.File))
 
 (defn- tools-dir
   ^File []
-  (-> (deps-edn/user-deps-path)
+  (-> (resolver/user-deps-path)
       (fs/parent)
       (fs/absolutize) ; it probably should be absolute but let's make it so in case not
       (fs/file "tools")))

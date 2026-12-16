@@ -1,11 +1,11 @@
 (ns antq.util.maven-test
   (:require
+   [antq.impl.resolver :as resolver]
    [antq.log :as log]
    [antq.test-helper :as h]
    [antq.test-report]
    [antq.util.leiningen :as u.lein]
    [antq.util.maven :as sut]
-   [clojure.data.xml :as xml]
    [clojure.java.io :as io]
    [clojure.string :as str]
    [clojure.test :as t]
@@ -115,7 +115,7 @@
 
     (t/testing "non-existing file"
       (with-redefs [io/file (constantly dummy-file)
-                    xml/parse-str (fn [& _] (throw (ex-info "test" {})))]
+                    resolver/parse-xml (fn [& _] (throw (ex-info "test" {})))]
         (t/is (nil? (#'sut/get-local-versions* 'com.github.liquidz/antq)))))))
 
 (t/deftest pom-url-test

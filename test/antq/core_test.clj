@@ -312,9 +312,11 @@
     (t/testing "upgrade writes the cooldown version; a held dep gives exit code 0"
       (t/is (match? {:ret 0
                      :file-after "2.0.0"
-                     :logged [{:level :info :msg "Skipped main/picked 3.0.0 (1d old, cooldown 7d)"}
-                              {:level :info :msg "Skipped main/held 3.0.0 (1d old, cooldown 7d)"}
-                              {:level :info :msg (str "Upgraded main/picked '1.0.0' to '2.0.0' in " dep-file ".")}]}
+                     ;; the order depends on how the platform chunks lazy seqs
+                     :logged (m/in-any-order
+                              [{:level :info :msg "Skipped main/picked 3.0.0 (1d old, cooldown 7d)"}
+                               {:level :info :msg "Skipped main/held 3.0.0 (1d old, cooldown 7d)"}
+                               {:level :info :msg (str "Upgraded main/picked '1.0.0' to '2.0.0' in " dep-file ".")}])}
                     (run {:cooldown "7d" :upgrade true :force true}))))
     (t/testing "without cooldown both deps go to the latest version"
       (t/is (match? {:ret 0

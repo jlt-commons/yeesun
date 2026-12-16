@@ -1,12 +1,11 @@
 (ns ^:no-doc antq.changelog
   (:require
+   [antq.impl.resolver :as resolver]
    [antq.log :as log]
    [antq.util.dep :as u.dep]
    [antq.util.git :as u.git]
    [antq.util.url :as u.url]
-   [clojure.java.io :as io]
-   [clojure.string :as str]
-   [clojure.tools.gitlibs :as gitlibs]))
+   [clojure.string :as str]))
 
 (def changelog-filenames
   #{"changelog.adoc"
@@ -14,19 +13,13 @@
     "changelog.org"
     "changes.md"})
 
-(defn- silent-procure
+(defn- get-root-file-names
   [url lib rev]
   (try
-    (binding [*err* (java.io.StringWriter.)]
-      (gitlibs/procure url lib rev))
+    (resolver/root-file-names url lib rev)
     (catch Exception _
       ;; Ignore exception for fallback to diff url
       nil)))
-
-(defn- get-root-file-names
-  [url lib rev]
-  (when-let [dir (silent-procure url lib rev)]
-    (seq (.list (io/file dir)))))
 
 (defmulti get-git-url
   (fn [version-checked-dep]
