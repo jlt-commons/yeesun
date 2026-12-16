@@ -17,7 +17,7 @@
   pogonos/pogonos {:mvn/version "0.2.1"}
   ;; the JDK classes babashka's http-client runs on
   io.github.jolt-lang/http-client {:git/tag "v0.1.13" :git/sha "4763b4682002e9233822fccff74b8d295e3c3ad8"}
-  ;; java.time
-  io.github.jolt-lang/time {:git/tag "v0.0.21" :git/sha "f5f94685c510076594c17f39b8c51d652b0837d8"}
+  ;; java.time; after v0.0.21, for parsing HTTP dates
+  io.github.jolt-lang/time {:git/sha "9aa1bfeb931368aa96b232bf20ef5d2fafd46598"}
   ;; provides clj-yaml.core
   io.github.jolt-lang/yaml {:git/tag "v0.0.4" :git/sha "baeb011f040ea8167917b1d600ac601bb746fea2"}}}

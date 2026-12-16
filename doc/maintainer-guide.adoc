@@ -17,6 +17,10 @@ Versions are tracked in simple plain text files:
 Git version tag format is prefix-less and matches version, ex: `1.2.3`.
 Same scheme is used for published docker image tag.
 
+yeesun's standalone binaries are released separately, under tags with a `v` prefix, ex: `v0.1.0`.
+Push such a tag on `main`, or run the `binary` workflow on `main` with the version, and the workflow builds and tests the binaries and attaches them to a GitHub release.
+Nothing goes to clojars.
+
 Flow:
 
 |===

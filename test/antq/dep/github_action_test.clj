@@ -27,6 +27,7 @@
   ;; antq's actual github action files are a convenient test set
   (t/is (match? (m/nested-equals
                  [{:project-type :github-action :file (h/os-path "./.github/actions/shared-setup/action.yml")}
+                  {:project-type :github-action :file (h/os-path "./.github/workflows/binary.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/coverage.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/dependencies.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/lint.yml")}
@@ -95,7 +96,8 @@
 (t/deftest load-antq-files-test
   ;; preserve previous sanity test that antq deps load fine
   (t/is (match? (set (map h/os-path
-                          [".github/workflows/coverage.yml"
+                          [".github/workflows/binary.yml"
+                           ".github/workflows/coverage.yml"
                            ".github/workflows/dependencies.yml"
                            ".github/workflows/publish.yml"
                            ".github/workflows/lint.yml"
