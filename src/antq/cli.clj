@@ -344,8 +344,11 @@
 (defn- antq-long-version
   []
   (str (antq-short-version) " on "
-       (if-let [bb-version (System/getProperty "babashka.version")]
-         (str "babashka " bb-version)
+       (if-let [[platform version] (some (fn [platform]
+                                           (when-let [v (System/getProperty (str platform ".version"))]
+                                             [platform v]))
+                                         ["babashka" "jolt"])]
+         (str platform " " version)
          ;; prefer java.vendor.version for version of tool rather than version of Java it implements
          (let [java-vendor-version (or (System/getProperty "java.vendor.version")
                                        (str (System/getProperty "java.vendor") " "

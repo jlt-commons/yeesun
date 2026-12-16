@@ -24,7 +24,7 @@
                        [{:path "/ok"
                          :method :head
                          :auth nil
-                         :user-agent #"antq/\d.* tools.deps/\d.*"}])
+                         :user-agent #"antq/\d.* (tools.deps|jolt)/\d.*"}])
                       @requests-atom))
 
         (t/testing "basic auth"
@@ -34,7 +34,7 @@
                          [{:path "/ok"
                            :method :head
                            :auth "Basic dXNlcjpwYXNz"
-                           :user-agent #"antq/\d.* tools.deps/\d.*"}])
+                           :user-agent #"antq/\d.* (tools.deps|jolt)/\d.*"}])
                         @requests-atom)))
 
         (t/testing "no usable date"
@@ -44,7 +44,7 @@
                          [{:path "/no-header"
                            :method :head
                            :auth nil
-                           :user-agent #"antq/\d.* tools.deps/\d.*"}])
+                           :user-agent #"antq/\d.* (tools.deps|jolt)/\d.*"}])
                         @requests-atom))
           (t/is (nil? (sut/last-modified (str base-url "/bad-header") nil)))
           (t/is (nil? (sut/last-modified (str base-url "/missing") nil)))))

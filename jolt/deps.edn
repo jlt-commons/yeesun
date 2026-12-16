@@ -1,0 +1,23 @@
+;; yeesun on Jolt: jolt build -m antq.core
+;; The sources are shared; where a .jolt file sits next to a .clj file, Jolt loads the .jolt one.
+{:paths ["../src" "../resources"]
+ :jolt/build {:embed ["../resources"]
+              ;; only reached by requiring-resolve
+              :include [antq.util.aether]}
+ :deps
+ {org.clojure/data.json {:mvn/version "2.5.2"}
+  babashka/fs {:mvn/version "0.5.34"}
+  babashka/process {:mvn/version "0.6.26"}
+  org.babashka/http-client {:mvn/version "0.4.26"}
+  org.babashka/cli {:mvn/version "0.12.92"}
+  version-clj/version-clj {:mvn/version "2.0.3"}
+  rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}
+  ;; its clj-yaml is the one on SnakeYAML, and would shadow the one from jolt-lang/yaml
+  com.github.liquidz/rewrite-indented {:mvn/version "0.2.44" :exclusions [clj-commons/clj-yaml]}
+  pogonos/pogonos {:mvn/version "0.2.1"}
+  ;; the JDK classes babashka's http-client runs on
+  io.github.jolt-lang/http-client {:git/tag "v0.1.13" :git/sha "4763b4682002e9233822fccff74b8d295e3c3ad8"}
+  ;; java.time; v0.0.22 is the first that parses HTTP dates
+  io.github.jolt-lang/time {:git/tag "v0.0.22" :git/sha "598cf0503385614f7b03f308940346343d6ccd39"}
+  ;; provides clj-yaml.core
+  io.github.jolt-lang/yaml {:git/tag "v0.0.4" :git/sha "baeb011f040ea8167917b1d600ac601bb746fea2"}}}

@@ -1,0 +1,6 @@
+(ns ^:no-doc antq.dep.transitive
+  "transitive.clj for Jolt, which has no tools.deps to resolve the dependencies with.")
+
+(defn resolve-transitive-deps
+  [_deps]
+  (throw (ex-info "--transitive is not supported on Jolt" {})))

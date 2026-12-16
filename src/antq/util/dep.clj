@@ -1,6 +1,7 @@
 (ns ^:no-doc antq.util.dep
   (:require
    [antq.constant :as const]
+   [antq.impl.resolver :as resolver]
    [antq.log :as log]
    [antq.util.async :as u.async]
    [antq.util.file :as u.file]
@@ -8,9 +9,7 @@
    [antq.util.maven :as u.mvn]
    [antq.util.url :as u.url]
    [babashka.fs :as fs]
-   [clojure.string :as str]
-   [clojure.tools.deps :as deps]
-   [clojure.tools.deps.extensions :as ext])
+   [clojure.string :as str])
   (:import
    java.io.File))
 
@@ -47,25 +46,17 @@
   dep)
 
 (defn- pom-file*
-  "Returns the POM of dep in the local repository, or nil when it cannot be
-  read. Reading a Maven coordinate's dependencies caches its POM there, which
-  is the only route tools.deps offers to the POM itself."
+  "Returns the POM of dep in the local repository, or nil when it cannot be read."
   ^File
   [dep]
   (let [lib (symbol (:name dep))
         version (:version dep)
-        coord {:mvn/version version}
-        config {:mvn/repos (:repositories (repository-opts dep))}
-        {:keys [base path]} (deps/lib-location lib coord config)
-        artifact-id (first (str/split (name lib) #"\$"))
-        file (fs/file base path (str artifact-id "-" version ".pom"))]
-    (when-not (fs/exists? file)
-      (try
-        (ext/coord-deps lib coord :mvn config)
-        (catch Exception ex
-          (log/debug (str "Failed to read the POM of " lib " " version ": "
-                          (->> ex (iterate ex-cause) (take-while some?) last ex-message))))))
-    (when (fs/exists? file)
+        file (try
+               (resolver/pom-file lib version (:repositories (repository-opts dep)))
+               (catch Exception ex
+                 (log/debug (str "Failed to read the POM of " lib " " version ": "
+                                 (->> ex (iterate ex-cause) (take-while some?) last ex-message)))))]
+    (when (and file (fs/exists? file))
       file)))
 
 (def ^:private pom-file-with-timeout

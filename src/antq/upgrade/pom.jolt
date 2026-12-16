@@ -1,0 +1,9 @@
+(ns ^:no-doc antq.upgrade.pom
+  "pom.clj for Jolt, which has no data.xml to write a pom.xml back with."
+  (:require
+   [antq.log :as log]
+   [antq.upgrade :as upgrade]))
+
+(defmethod upgrade/upgrader :pom
+  [version-checked-dep]
+  (log/error (str "Upgrading pom.xml is not supported on Jolt: " (:name version-checked-dep))))

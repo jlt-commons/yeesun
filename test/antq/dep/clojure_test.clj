@@ -2,11 +2,11 @@
   (:require
    [antq.constant.project-file :as const.project-file]
    [antq.dep.clojure :as sut]
+   [antq.impl.resolver :as resolver]
    [antq.test-helper :as h]
    [antq.test-report]
    [babashka.fs :as fs]
    [clojure.test :as t]
-   [clojure.tools.deps.edn :as deps-edn]
    [matcher-combinators.matchers :as m]
    [matcher-combinators.test]))
 
@@ -106,7 +106,7 @@
     (fs/delete-tree test-dir)
     (fs/create-dirs test-dir)
     (fs/spit deps-edn-file content)
-    (with-redefs [deps-edn/user-deps-path (constantly cross-project-path)]
+    (with-redefs [resolver/user-deps-path (constantly cross-project-path)]
       (t/is (match?
              (m/nested-equals
               [(java-dep

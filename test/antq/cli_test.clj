@@ -258,9 +258,10 @@
                                      "--excude" "spello"]))))
 
     (t/testing "--version"
-      (t/is (match? (res {:info (if (System/getProperty "babashka.version")
-                                  #"^antq \d+\..* on babashka \d+\."
-                                  #"^antq \d+\..* on Java .*\d+.")})
+      (t/is (match? (res {:info (cond
+                                  (System/getProperty "babashka.version") #"^antq \d+\..* on babashka \d+\."
+                                  (System/getProperty "jolt.version") #"^antq \d+\..* on jolt v?\d+\."
+                                  :else #"^antq \d+\..* on Java .*\d+.")})
                     (sut/parse-args ["--version"]))))
 
     (t/testing "--help"
@@ -359,9 +360,10 @@
                                              :excude "spello"}))))
 
     (t/testing "version"
-      (t/is (match? (res {:info (if (System/getProperty "babashka.version")
-                                  #"^antq \d+\..* on babashka \d+\."
-                                  #"^antq \d+\..* on Java .*\d+.")})
+      (t/is (match? (res {:info (cond
+                                  (System/getProperty "babashka.version") #"^antq \d+\..* on babashka \d+\."
+                                  (System/getProperty "jolt.version") #"^antq \d+\..* on jolt v?\d+\."
+                                  :else #"^antq \d+\..* on Java .*\d+.")})
                     (sut/validate-tool-opts {:version true}))))
 
     (t/testing "help"

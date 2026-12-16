@@ -11,7 +11,9 @@
                      slurp
                      edn/read-string
                      :aliases
-                     keys)]
+                     keys
+                     ;; only Jolt can resolve these
+                     (remove #{:jolt-test}))]
     ;; one at a time because aliases with :replace-deps will... well... you know.
     (status/line :detail "Bring down default deps")
     (b/create-basis {})

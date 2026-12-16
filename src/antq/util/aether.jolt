@@ -1,0 +1,47 @@
+(ns ^:no-doc antq.util.aether
+  "aether.clj for Jolt: the same functions over Jolt's own Maven downloader.
+  settings.xml (mirrors, proxies, servers) is not read."
+  (:require
+   [antq.impl.resolver :as resolver]
+   [antq.log :as log]
+   [antq.util.maven :as u.mvn]
+   [antq.util.xml :as u.xml]
+   [babashka.fs :as fs]))
+
+(defn get-maven-settings
+  [_opts]
+  nil)
+
+(defn resolved-repositories
+  "Returns maps with `:id`, `:url`, `:username` and `:password`."
+  [_name _version {:keys [repositories]}]
+  (let [creds (u.mvn/credentials repositories)]
+    (map (fn [[id {:keys [url]}]]
+           (assoc (get creds id) :id id :url url))
+         repositories)))
+
+(defn- repository-versions
+  "Returns nil, with a warning, when the repository can't be read."
+  [[id repo] lib]
+  (try
+    (fs/with-temp-dir [dir {}]
+      (some->> (resolver/fetch! {id repo}
+                                (str (resolver/lib-path lib) "/maven-metadata.xml")
+                                (fs/file dir "maven-metadata.xml"))
+               slurp
+               resolver/parse-xml
+               xml-seq
+               (u.xml/get-tags :version)
+               (mapv (comp first :content))))
+    (catch Exception ex
+      (log/warn (str "Failed to get the versions of " lib " from " id ": " (ex-message ex))))))
+
+(defn get-versions
+  "Returns the versions of `name` in all of the repositories."
+  [name {:keys [repositories]}]
+  (let [lib (cond-> name (string? name) symbol)]
+    (->> repositories
+         (filter (comp :url val))
+         (mapcat #(repository-versions % lib))
+         (distinct)
+         (vec))))

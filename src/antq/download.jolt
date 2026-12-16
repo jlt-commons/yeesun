@@ -1,0 +1,6 @@
+(ns ^:no-doc antq.download
+  "download.clj for Jolt, which has no tools.deps to resolve the upgraded dependencies with.")
+
+(defn download!
+  [_upgraded-deps]
+  (throw (ex-info "--download is not supported on Jolt" {})))

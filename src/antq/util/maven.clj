@@ -2,6 +2,7 @@
   (:require
    [antq.constant :as const]
    [antq.impl.antq-meta :as antq-meta]
+   [antq.impl.resolver :as resolver]
    [antq.log :as log]
    [antq.util.bb :refer [if-bb]]
    [antq.util.file :as u.file]
@@ -9,7 +10,6 @@
    [antq.util.ver :as u.ver]
    [antq.util.xml :as u.xml]
    [babashka.http-client :as http]
-   [clojure.data.xml :as xml]
    [clojure.java.io :as io]
    [clojure.string :as str])
   (:import
@@ -92,7 +92,7 @@
 (defn read-pom
   "Returns the url and scm url of a POM file as a map."
   [^java.io.File file]
-  (let [content (:content (xml/parse-str (slurp file)))
+  (let [content (:content (resolver/parse-xml (slurp file)))
         scm (first (u.xml/get-tags :scm content))]
     {:url (some-> (u.xml/get-value :url content) str/trim not-empty)
      :scm-url (some-> (when scm (u.xml/get-value :url (:content scm))) str/trim not-empty)}))
@@ -107,7 +107,7 @@
     (when (.exists file)
       (try
         (->> (slurp file)
-             (xml/parse-str)
+             (resolver/parse-xml)
              (xml-seq)
              (u.xml/get-tags :version)
              (map (comp first :content)))
