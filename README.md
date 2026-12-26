@@ -31,7 +31,7 @@ cd yeesun
 jolt binary       # writes target/yeesun
 ```
 
-Pushing a `v*` tag builds binaries for Linux (x86_64) and macOS (arm64) and attaches them to a [release](https://github.com/jlt-commons/yeesun/releases). The macOS one is unsigned, so clear its quarantine flag before the first run: `xattr -d com.apple.quarantine yeesun`.
+[Releases](https://github.com/jlt-commons/yeesun/releases) have a prebuilt binary for Linux (x86_64), built when a `v*` tag is pushed. On macOS, build it from source for now.
 
 Use the binary, rather than `jolt -M -m antq.core`, on any project you don't trust. When `jolt` starts in a project's directory it loads that project's `:jolt/native` libraries and can run the task that builds them. The binary does neither.
 
