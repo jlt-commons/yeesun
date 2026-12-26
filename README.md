@@ -148,7 +148,7 @@ yeesun exists because of antq. [Masashi Iizuka (@liquidz)](https://github.com/li
 
 yeesun split off from [antq commit `b9ba070`](https://github.com/clj-commons/antq/commit/b9ba070f60ab126279f35dd88e05d64bfa458f2c), and the full history up to there is in this repository, along with [antq's changelog](doc/antq-changelog.adoc). It has since dropped everything a Jolt project doesn't need, so its changes no longer fit upstream. Please report yeesun's bugs [here](https://github.com/jlt-commons/yeesun/issues) and not to antq.
 
-The port to Jolt is by [Yogthos](https://github.com/yogthos), and the Jolt pin and tag support by [Burin](https://github.com/burinc).
+The port to Jolt is by [Burin Choomnuan](https://github.com/burinc), who started it and added the Jolt pin and tag support. [Yogthos](https://github.com/yogthos) contributed the work that lets it run without a JVM, as a standalone binary.
 
 ## License
 
