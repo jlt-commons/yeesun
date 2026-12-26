@@ -104,7 +104,7 @@
        val))
 
 (defn with-server
-  "A simple little clojure/bb compatible HTTP server. Adjust as needed to support tests.
+  "A simple little HTTP server. Adjust as needed to support tests.
 
   `routes` is a map where key is route, ex, `\"/ok\"`, and value is a map with:
    - `:response-status`
@@ -131,23 +131,6 @@
           :requests-atom requests-atom})
       (finally
         (http-server/server-stop! server)))))
-
-(defn set-user-agent-property!
-  [value]
-  (if value
-    (System/setProperty "aether.connector.userAgent" value)
-    (System/clearProperty "aether.connector.userAgent")))
-
-(defmacro with-user-agent-property
-  "Runs `body` with aether.connector.userAgent set to `value` (cleared when `value` is nil),
-  then restores the original value."
-  [value & body]
-  `(let [old-value# (System/getProperty "aether.connector.userAgent")]
-     (try
-       (set-user-agent-property! ~value)
-       ~@body
-       (finally
-         (set-user-agent-property! old-value#)))))
 
 (defmacro with-output-captured
   [& body]

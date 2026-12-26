@@ -2,7 +2,8 @@
   (:require
    [clojure.string :as str])
   (:import
-   (java.util.regex Pattern)))
+   (java.util.regex
+    Pattern)))
 
 (defn literal?
   "True for a concrete version such as `0.8.27` or `v0.8.25`."

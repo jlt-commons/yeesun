@@ -1,56 +1,27 @@
 name: lint
 on:
-  # allow this workflow to be called from other workflows, namely: publish
-  workflow_call:
   push:
     branches:
     - main
   pull_request:
-    branches:
-    - main
+
+permissions:
+  contents: read
 
 jobs:
-  clj-kondo:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup
-        uses: ./.github/actions/shared-setup
+      # native binaries of both linters, no JVM
+      - name: Install linters
+        uses: DeLaGuardo/setup-clojure@13.7.0
+        with:
+          clj-kondo: '2026.10.26'
+          cljstyle: '0.17.642'
 
-      - run: bb lint-kondo
+      - run: clj-kondo --lint src test
 
-  cljstyle:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup
-        uses: ./.github/actions/shared-setup
-
-      - run: bb lint-cljstyle check --report -v
-
-  eastwood:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup
-        uses: ./.github/actions/shared-setup
-
-      - run: bb lint-eastwood
-
-  custom:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup
-        uses: ./.github/actions/shared-setup
-
-      # some of our tests don't need OS/JDK matrix coverage and act as checks/lints
-      - run: bb test-clj --include :lint
+      - run: cljstyle check --report src test

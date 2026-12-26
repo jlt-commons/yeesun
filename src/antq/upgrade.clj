@@ -2,7 +2,6 @@
   (:require
    [antq.constant.github-action :as const.gh-action]
    [antq.dep.github-action :as dep.gh-action]
-   [antq.download :as download]
    [antq.log :as log]
    [antq.report :as report]
    [antq.util.exception :as u.ex]
@@ -96,7 +95,6 @@
   upgraded earlier in this run, so it may find its lines already rewritten."
   [deps options]
   (let [force? (or (:force options) false)
-        download? (or (:download options) false)
         version-checked-deps (->> deps
                                   (map #(apply-cooldown % options))
                                   (filter (comp (complement u.ex/ex-timeout?)
@@ -107,23 +105,20 @@
       ;; print a blank line before prompting user
       (println ""))
 
-    (let [upgraded (volatile! #{})
-          upgrade-result (group-by
-                          (fn [dep]
-                            (if (and (or (not (:jolt options))
-                                         (jolt-upgradable? dep))
-                                     (confirm dep force?))
-                              (let [k (duplicate-key dep)
-                                    dep' (cond-> dep
-                                           (contains? @upgraded k) (assoc ::duplicate? true))]
-                                (if-let [upgraded-content (upgrader dep')]
-                                  (do (report/upgraded-dep dep options)
-                                      (spit (:file dep) upgraded-content)
-                                      (vswap! upgraded conj k)
-                                      true)
-                                  false))
-                              false))
-                          version-checked-deps)]
-      (when download?
-        (download/download! (get upgrade-result true)))
-      upgrade-result)))
+    (let [upgraded (volatile! #{})]
+      (group-by
+       (fn [dep]
+         (if (and (or (not (:jolt options))
+                      (jolt-upgradable? dep))
+                  (confirm dep force?))
+           (let [k (duplicate-key dep)
+                 dep' (cond-> dep
+                        (contains? @upgraded k) (assoc ::duplicate? true))]
+             (if-let [upgraded-content (upgrader dep')]
+               (do (report/upgraded-dep dep options)
+                   (spit (:file dep) upgraded-content)
+                   (vswap! upgraded conj k)
+                   true)
+               false))
+           false))
+       version-checked-deps))))

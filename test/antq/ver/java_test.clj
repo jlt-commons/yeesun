@@ -6,33 +6,13 @@
    [antq.util.maven :as u.mvn]
    [antq.ver :as ver]
    [antq.ver.java :as sut]
-   [clojure.edn :as edn]
-   [clojure.set :as set]
-   [clojure.string :as str]
    [clojure.test :as t]
-   [matcher-combinators.matchers :as m]
-   [matcher-combinators.test]
-   [version-clj.core :as version]))
-
-(defn latest-clojure-version
-  []
-  ;; fetch current clojure version from our deps.edn
-  ;; relies on our :clojure-* alias naming convention
-  (->> (slurp "deps.edn")
-       edn/read-string
-       :aliases
-       (keep (fn [[k v]]
-               (when (str/starts-with? (name k) "clojure-")
-                 (-> v :override-deps (get 'org.clojure/clojure) :mvn/version))))
-       version/version-sort
-       last))
+   [matcher-combinators.test]))
 
 (t/deftest get-versions-test
-  (let [vers (#'sut/get-versions 'org.clojure/clojure
+  (let [vers (u.mvn/get-versions 'org.clojure/clojure
                                  {:repositories u.mvn/default-repos})]
-    (t/is (seq vers))
-    (t/is (not (nil? (latest-clojure-version))) "current clojure version fetchable")
-    (t/is (contains? (set (map str vers)) (latest-clojure-version)))))
+    (t/is (contains? (set vers) "1.12.0"))))
 
 (defn- dummy-versions
   [_ opts]
@@ -54,17 +34,7 @@
     (t/is (match? ["2" "1.6-SNAPSHOT" "1"]
                   (get-sorted-versions {:version "1.0.0-SNAPSHOT"})))
     (t/is (match? ["2" "1.6-SNAPSHOT" "1"]
-                  (get-sorted-versions {:version "1.0.0-snapshot"}))))
-
-  (t/testing "normalizing repository URL"
-    (with-redefs [sut/get-sorted-versions-by-name (fn [_ opts _] opts)]
-      (let [res (get-sorted-versions {:repositories {"foo" {:url "s3p://bar"}}})
-            diff (set/difference (set (:repositories res))
-                                 (set u.mvn/default-repos))]
-        (t/is (match?
-               (m/nested-equals
-                #{["foo" {:url "s3://bar"}]})
-               diff))))))
+                  (get-sorted-versions {:version "1.0.0-snapshot"})))))
 
 (t/deftest get-sorted-versions-timestamped-snapshot-test
   (with-redefs [sut/get-versions-with-timeout (constantly ["1" "1.6-20240101.120000-1" "2"])]

@@ -1,109 +1,44 @@
+;; yeesun runs on Jolt only. `jolt tasks` lists the tasks below.
 {:paths ["src" "resources"]
+ :jolt/build {:embed ["resources"]}
  :deps
- {org.clojure/clojure {:mvn/version "1.11.4"} ;; min supported clojure version
-  org.clojure/data.xml {:mvn/version "0.2.0-alpha11"}
-  org.clojure/data.zip {:mvn/version "1.1.1"}
-  org.clojure/tools.deps {:mvn/version "0.32.1650"}
-  org.clojure/data.json {:mvn/version "2.5.2"}
+ {org.clojure/data.json {:mvn/version "2.5.2"}
   babashka/fs {:mvn/version "0.5.34"}
   babashka/process {:mvn/version "0.6.26"}
   org.babashka/http-client {:mvn/version "0.4.26"}
   org.babashka/cli {:mvn/version "0.12.92"}
-  clj-commons/clj-yaml {:mvn/version "1.0.30"}
   version-clj/version-clj {:mvn/version "2.0.3"}
   rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}
-  com.github.liquidz/rewrite-indented {:mvn/version "0.2.44"}
-  pogonos/pogonos {:mvn/version "0.2.1"}}
-
- :tools/usage
- {:ns-default antq.tool}
+  ;; its clj-yaml is the one on SnakeYAML, and would shadow the one from jolt-lang/yaml
+  com.github.liquidz/rewrite-indented {:mvn/version "0.2.44" :exclusions [clj-commons/clj-yaml]}
+  pogonos/pogonos {:mvn/version "0.2.1"}
+  ;; the JDK classes babashka's http-client runs on
+  io.github.jolt-lang/http-client {:git/tag "v0.1.13" :git/sha "4763b4682002e9233822fccff74b8d295e3c3ad8"}
+  ;; java.time; v0.0.22 is the first that parses HTTP dates
+  io.github.jolt-lang/time {:git/tag "v0.0.22" :git/sha "598cf0503385614f7b03f308940346343d6ccd39"}
+  ;; provides clj-yaml.core
+  io.github.jolt-lang/yaml {:git/tag "v0.0.4" :git/sha "baeb011f040ea8167917b1d600ac601bb746fea2"}}
 
  :aliases
- {;;
-  ;; Clojure versions we support (discovered by scripts by their clojure- prefix)
-  ;;
-  :clojure-1.11 {:override-deps {org.clojure/clojure {:mvn/version "1.11.4"}}}
-  :clojure-1.12 {:override-deps {org.clojure/clojure {:mvn/version "1.12.7"}}}
-  ;; Candidate release is :clojure-pre-* (ex. clojure-pre-1.13.0) (if any)
-  :clojure-pre-1.13 {:override-deps {org.clojure/clojure {:mvn/version "1.13.0-alpha11"}}}
-
-  :dev
-  {:extra-paths ["test"
-                 "test/resources"
-                 "test-jvm"]
-   :extra-deps {nubank/matcher-combinators {:mvn/version "3.11.0"}
+ {:test
+  {:extra-paths ["test" "test/resources"]
+   :extra-deps {io.github.jolt-lang/ring-chez-adapter {:git/tag "v0.13.1" :git/sha "6e9f97ff1ba77bf0414fb7025c848523349ca03e"}
+                nubank/matcher-combinators {:mvn/version "3.11.0"}
                 org.flatland/ordered {:mvn/version "1.16.13"}
                 io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}
                 lambdaisland/deep-diff2 {:mvn/version "2.14.235"}
-                http-kit/http-kit {:mvn/version "2.8.1"}
-                meta-merge/meta-merge {:mvn/version "1.0.0"}}}
+                meta-merge/meta-merge {:mvn/version "1.0.0"}}
+   :main-opts ["-m" "cognitect.test-runner" "--dir" "test"]}}
 
-  :nrepl/jvm
-  {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}
-                cider/cider-nrepl {:mvn/version "0.64.1"}
-                refactor-nrepl/refactor-nrepl {:mvn/version "3.16.0"}}
-   :jvm-opts ["-XX:-OmitStackTraceInFastThrow" "-Djdk.attach.allowAttachSelf"]
-   :main-opts ["-m" "nrepl.cmdline"
-                "--middleware" "[refactor-nrepl.middleware/wrap-refactor,cider.nrepl/cider-middleware]"
-                "-i"]}
-
-  :nop
-  {:extra-deps {org.slf4j/slf4j-nop {:mvn/version "2.0.20"}}}
-
-  :cljstyle
-  {:deps {mvxcvi/cljstyle {:mvn/version "0.17.642"}}
-   :main-opts ["-m" "cljstyle.main"]}
-
-  :clj-kondo
-  {:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
-   :main-opts ["-m" "clj-kondo.main"]}
-
-  :eastwood {:extra-deps {jonase/eastwood {:mvn/version "1.4.3"}}
-             :main-opts ["-m" "eastwood.lint" {:source-paths ["src"]
-                                               :test-paths ["test"]
-                                               :exclude-linters [:unused-ret-vals-in-try]
-                                               :exclude-namespaces [leiningen.antq]}]}
-
-
-  ;; for local usage
-  ;; clojure -M:outdated ...
-  ;; clojure -X:outdated outdated...
-  :outdated
-  {:main-opts ["-m" "antq.core"]
-   :ns-default antq.tool}
-
-  :test
-  {:main-opts ["-m" "cognitect.test-runner"
-               "--dir" "test"
-               "--dir" "test-jvm"]}
-
-  ;; tests on Jolt: jolt -M:jolt-test
-  ;; leaves out what isn't supported there, see jolt/deps.edn
-  :jolt-test
-  {:replace-paths ["test" "test/resources" "jolt/test"]
-   :replace-deps {jlt-commons/yeesun {:local/root "jolt"}
-                  io.github.jolt-lang/ring-chez-adapter {:git/tag "v0.13.1" :git/sha "6e9f97ff1ba77bf0414fb7025c848523349ca03e"}
-                  nubank/matcher-combinators {:mvn/version "3.11.0"}
-                  org.flatland/ordered {:mvn/version "1.16.13"}
-                  io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}
-                  lambdaisland/deep-diff2 {:mvn/version "2.14.235"}
-                  meta-merge/meta-merge {:mvn/version "1.0.0"}}
-   :main-opts ["-m" "cognitect.test-runner"
-               "--dir" "test"
-               "--namespace-regex" "antq\\.(?!(download|dep\\.transitive|upgrade\\.pom|ver\\.java-user-agent)-test$).*-test"
-               "--exclude" ":gradle"
-               "--exclude" ":effective-pom"]}
-
-  :coverage
-  {:extra-deps {cloverage/cloverage {:mvn/version "1.2.4"}}
-   :main-opts ["-m" "cloverage.coverage"
-               "--ns-exclude-regex" "leiningen.antq"
-               "--src-ns-path=src"
-               "--test-ns-path=test"
-               "--test-ns-path=test-jvm"
-               "--codecov"]}
-
-  ;; -X
-  :latest
-  {:extra-deps {org.slf4j/slf4j-nop {:mvn/version "2.0.20"}}
-   :exec-fn antq.core/latest}}}
+ :tasks
+ {:requires ([babashka.process :as p])
+  test  {:doc "Run the tests"
+         :task (apply p/shell "jolt" "-M:test" *command-line-args*)}
+  binary {:doc "Build the standalone binary, target/yeesun"
+         :task (do (p/shell "mkdir" "-p" "target")
+                   (p/shell "jolt" "build" "-m" "antq.core" "-o" "target/yeesun"))}
+  smoke {:doc "Run the built binary on a small outdated project (needs the network)"
+         :task (p/shell "script/smoke-binary.sh" "target/yeesun")}
+  lint  {:doc "Lint with clj-kondo and check the format with cljstyle (both must be installed)"
+         :task (do (p/shell "clj-kondo" "--lint" "src" "test")
+                   (p/shell "cljstyle" "check" "--report" "src" "test"))}}}

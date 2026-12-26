@@ -11,7 +11,8 @@
    [clojure.zip :as zip]
    [rewrite-indented.zip :as ri.zip])
   (:import
-   (java.util.regex Pattern)))
+   (java.util.regex
+    Pattern)))
 
 (defn- update-action-version
   [new-version]

@@ -1,2 +1,0 @@
-#!/bin/sh
-exec bb "$(dirname "$0")/gradlew.bb" "$@"

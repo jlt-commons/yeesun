@@ -4,6 +4,7 @@
    [antq.dep.github-action :as sut]
    [antq.test-helper :as h]
    [antq.test-report]
+   [babashka.fs :as fs]
    [clojure.test :as t]
    [matcher-combinators.matchers :as m]
    [matcher-combinators.test]))
@@ -24,17 +25,19 @@
              :file (h/os-path "test/resources/dep/test_github_action.yml")}))
 
 (t/deftest discover-files-test
-  ;; antq's actual github action files are a convenient test set
+  ;; yeesun's own workflow files are a convenient test set
   (t/is (match? (m/nested-equals
-                 [{:project-type :github-action :file (h/os-path "./.github/actions/shared-setup/action.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/binary.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/coverage.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/dependencies.yml")}
+                 [{:project-type :github-action :file (h/os-path "./.github/workflows/binary.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/lint.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/publish.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/reviewdog.yml")}
-                  {:project-type :github-action :file (h/os-path "./.github/workflows/test.yml")}])
-                (sut/discover-files {:dirs ["."]}))))
+                  {:project-type :github-action :file (h/os-path "./.github/workflows/reviewdog.yml")}])
+                (sut/discover-files {:dirs ["."]})))
+  (t/testing "composite actions are found too"
+    (let [dir "target/test/discover-github-actions"
+          action (str (fs/file dir ".github" "actions" "setup" "action.yml"))]
+      (fs/create-dirs (fs/parent action))
+      (spit action "")
+      (t/is (match? (m/nested-equals [{:project-type :github-action :file action}])
+                    (sut/discover-files {:dirs [dir]}))))))
 
 (t/deftest load-deps-test
   (let [deps (sut/load-deps "test/resources/dep/test_github_action.yml")]
@@ -93,17 +96,12 @@
                                          :extra {const.gh-action/type-key "DeLaGuardo/setup-graalvm"}})])
                   (sort-by (juxt :type :name :version) deps)))))
 
-(t/deftest load-antq-files-test
-  ;; preserve previous sanity test that antq deps load fine
+(t/deftest load-own-files-test
+  ;; sanity test that yeesun's own deps load fine
   (t/is (match? (set (map h/os-path
                           [".github/workflows/binary.yml"
-                           ".github/workflows/coverage.yml"
-                           ".github/workflows/dependencies.yml"
-                           ".github/workflows/publish.yml"
                            ".github/workflows/lint.yml"
-                           ".github/workflows/reviewdog.yml"
-                           ".github/workflows/test.yml"
-                           ".github/actions/shared-setup/action.yml"]))
+                           ".github/workflows/reviewdog.yml"]))
                 (->> (sut/discover-files {:dirs ["."]})
                      (mapcat #(sut/load-deps (:file %)))
                      (mapv :file)

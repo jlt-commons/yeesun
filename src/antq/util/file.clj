@@ -88,12 +88,7 @@
   [file-path]
   (condp #(str/ends-with? %2 %1) file-path
     const.project-file/babashka :clojure
-    const.project-file/boot :boot
     const.project-file/clojure-cli :clojure
-    const.project-file/gradle :gradle
-    const.project-file/leiningen :leiningen
-    const.project-file/maven :pom
-    const.project-file/shadow-cljs :shadow-cljs
     ::unknown))
 
 (defn distinct-files

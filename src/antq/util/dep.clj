@@ -33,9 +33,7 @@
 
 (defn repository-opts
   [dep]
-  {:repositories (-> u.mvn/default-repos
-                     (merge (:repositories dep))
-                     (u.mvn/normalize-repos))
+  {:repositories (merge u.mvn/default-repos (:repositories dep))
    :snapshots? (u.mvn/snapshot? (:version dep))})
 
 (defmulti normalize-version-by-name
