@@ -1,12 +1,12 @@
 # Changelog
 
-Changes made in yeesun since it split off from [antq](https://github.com/clj-commons/antq). For what came before, see [antq's changelog](doc/antq-changelog.adoc).
+Changes made in Yeesun since it split off from [antq](https://github.com/clj-commons/antq). For what came before, see [antq's changelog](doc/antq-changelog.adoc).
 
 ## Unreleased
 
 ### Breaking
 
-- yeesun runs on Jolt only. It no longer runs on the JVM or babashka, so `clojure -M -m antq.core` with yeesun as a git dep stops working. Use the binary.
+- Yeesun runs on Jolt only. It no longer runs on the JVM or babashka, so `clojure -M -m antq.core` with Yeesun as a git dep stops working. Use the binary.
 - Only `deps.edn`, `bb.edn` and GitHub Actions files are read. Support for Leiningen, Boot, shadow-cljs, Maven, Gradle, CircleCI and Clojure CLI tools is gone, and so are `--check-gradle` and `--check-clojure-tools`.
 - Removed `--transitive`, `--download`, the `clojure -T` and `-X` entry points, the Leiningen plugin and the `antq.api` namespace.
 - Credentials in `:mvn/repos` and `s3p://` repository URLs are no longer handled. On Jolt, versions were already read without them.

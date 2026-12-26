@@ -1,10 +1,10 @@
-# yeesun
+# Yeesun
 
-yeesun finds outdated dependencies in [Jolt](https://github.com/jolt-lang/jolt) projects and updates them in place. It's a standalone binary, so there is no JVM to install.
+Yeesun finds outdated dependencies in [Jolt](https://github.com/jolt-lang/jolt) projects and updates them in place. It's a standalone binary, so there is no JVM to install.
 
 It began as a fork of [antq](https://github.com/clj-commons/antq), written by [Masashi Iizuka](https://github.com/liquidz) and now maintained by [clj-commons](https://clj-commons.org/). Most of the code here is still theirs. See [Credits](#credits).
 
-If your project runs on the JVM, use antq. It covers Leiningen, Boot, shadow-cljs, Maven, Gradle and CircleCI, and yeesun reads none of those.
+If your project runs on the JVM, use antq. It covers Leiningen, Boot, shadow-cljs, Maven, Gradle and CircleCI, and Yeesun reads none of those.
 
 ## What it reads
 
@@ -52,7 +52,7 @@ It exits with 1 when something is outdated and 0 when nothing is.
 
 **`--jolt`** limits what `--upgrade` may change to `jolt-lang/jolt` pins in workflows and git deps that have both `:git/tag` and `:git/sha`. Everything else is still reported and still counts towards the exit code, but it isn't touched. Without `--upgrade` the option changes nothing.
 
-Some Jolt pins can be read but not rewritten in place: a quoted `uses:`, `with:` placed before `uses:`, a flow-style `env: {...}`, a quoted key, or a YAML float such as `0.10`. yeesun logs an error that names the file and leaves the pin in the outdated set.
+Some Jolt pins can be read but not rewritten in place: a quoted `uses:`, `with:` placed before `uses:`, a flow-style `env: {...}`, a quoted key, or a YAML float such as `0.10`. Yeesun logs an error that names the file and leaves the pin in the outdated set.
 
 **`--tag-bare-shas`** looks at git deps pinned by `:git/sha` alone and finds the tag on each commit. Add `--upgrade` to write `:git/tag` in front of the sha, which itself stays the same. The usual outdated check doesn't run. The last line of stdout is a JSON array:
 
@@ -125,7 +125,7 @@ Maven repositories are read anonymously and over HTTPS only. `~/.m2/settings.xml
 
 ## Who runs it
 
-Two `ci-builds` repositories run yeesun in a daily sweep that opens pull requests across an organization. [jlt-commons/ci-builds](https://github.com/jlt-commons/ci-builds) covers this one and [jolt-lang/ci-builds](https://github.com/jolt-lang/ci-builds) covers Jolt's own libraries. Each pins a yeesun commit as `YEESUN_SHA` in `.github/workflows/bump.yml`.
+Two `ci-builds` repositories run Yeesun in a daily sweep that opens pull requests across an organization. [jlt-commons/ci-builds](https://github.com/jlt-commons/ci-builds) covers this one and [jolt-lang/ci-builds](https://github.com/jolt-lang/ci-builds) covers Jolt's own libraries. Each pins a Yeesun commit as `YEESUN_SHA` in `.github/workflows/bump.yml`.
 
 They depend on the options `--jolt`, `--tag-bare-shas`, `--upgrade`, `--force`, `--focus`, `--exclude` and `--reporter=json`, on the keys of the JSON report, and on the exit codes. Treat a change to any of those as breaking.
 
@@ -144,17 +144,17 @@ What changed is in the [changelog](CHANGELOG.md).
 
 ## Credits
 
-yeesun exists because of antq. [Masashi Iizuka (@liquidz)](https://github.com/liquidz) created it in 2020 and wrote most of the code that yeesun runs on: the version checks, the reporters, the upgraders, and [rewrite-indented](https://github.com/liquidz/rewrite-indented), the library that edits YAML without reformatting it. [Lee Read (@lread)](https://github.com/lread) and [Michiel Borkent (@borkdude)](https://github.com/borkdude) maintain antq today at clj-commons, and [many others](https://github.com/clj-commons/antq/graphs/contributors) have contributed. Thank you all.
+Yeesun exists because of antq. [Masashi Iizuka (@liquidz)](https://github.com/liquidz) created it in 2020 and wrote most of the code that Yeesun runs on: the version checks, the reporters, the upgraders, and [rewrite-indented](https://github.com/liquidz/rewrite-indented), the library that edits YAML without reformatting it. [Lee Read (@lread)](https://github.com/lread) and [Michiel Borkent (@borkdude)](https://github.com/borkdude) maintain antq today at clj-commons, and [many others](https://github.com/clj-commons/antq/graphs/contributors) have contributed. Thank you all.
 
-yeesun split off from [antq commit `b9ba070`](https://github.com/clj-commons/antq/commit/b9ba070f60ab126279f35dd88e05d64bfa458f2c), and the full history up to there is in this repository, along with [antq's changelog](doc/antq-changelog.adoc). It has since dropped everything a Jolt project doesn't need, so its changes no longer fit upstream. Please report yeesun's bugs [here](https://github.com/jlt-commons/yeesun/issues) and not to antq.
+Yeesun split off from [antq commit `b9ba070`](https://github.com/clj-commons/antq/commit/b9ba070f60ab126279f35dd88e05d64bfa458f2c), and the full history up to there is in this repository, along with [antq's changelog](doc/antq-changelog.adoc). It has since dropped everything a Jolt project doesn't need, so its changes no longer fit upstream. Please report Yeesun's bugs [here](https://github.com/jlt-commons/yeesun/issues) and not to antq.
 
 The port to Jolt is by [Burin Choomnuan](https://github.com/burinc), who started it and added the Jolt pin and tag support. [Yogthos](https://github.com/yogthos) contributed the work that lets it run without a JVM, as a standalone binary.
 
 ## License
 
 Copyright © 2020-2026 [Masashi Iizuka](https://scrapbox.io/uochan/uochan), additional contributions © 2026 Michiel Borkent and Lee Read.
-Changes made in yeesun © 2026 the yeesun contributors.
+Changes made in Yeesun © 2026 the Yeesun contributors.
 
-yeesun is distributed under the same terms as antq. This program and the accompanying materials are made available under the terms of the [Eclipse Public License 2.0](LICENSE), which is available at http://www.eclipse.org/legal/epl-2.0.
+Yeesun is distributed under the same terms as antq. This program and the accompanying materials are made available under the terms of the [Eclipse Public License 2.0](LICENSE), which is available at http://www.eclipse.org/legal/epl-2.0.
 
 This Source Code may also be made available under the following Secondary Licenses when the conditions for such availability set forth in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version, with the GNU Classpath Exception which is available at https://www.gnu.org/software/classpath/license.html.

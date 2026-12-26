@@ -1,7 +1,7 @@
 = antq's changelog
 
-NOTE: This is the changelog of https://github.com/clj-commons/antq[antq] up to the commit where yeesun split off, kept for its history.
-For yeesun's own changes see link:../CHANGELOG.md[CHANGELOG.md].
+NOTE: This is the changelog of https://github.com/clj-commons/antq[antq] up to the commit where Yeesun split off, kept for its history.
+For Yeesun's own changes see link:../CHANGELOG.md[CHANGELOG.md].
 
 Versioning scheme is `major.minor.<release count>`.
 
