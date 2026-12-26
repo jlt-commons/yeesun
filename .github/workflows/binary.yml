@@ -6,7 +6,9 @@ name: binary
 #
 # A release happens only when a v* tag is pushed, or when "Run workflow" on main
 # is given a version, which tags that commit. The v keeps these tags apart from
-# antq's own (2.12.1), which are still in this repository.
+# antq's own (2.12.1), which are still in this repository. The release is
+# published once the Linux build passes, and the macOS archive is added when its
+# own build does.
 on:
   push:
     branches: [main]
@@ -22,104 +24,27 @@ on:
 permissions:
   contents: read
 
-env:
-  # The compiler that goes into the binaries, pinned so that a tag builds the
-  # same thing whenever it is built.
-  JOLT_VERSION: 0.8.35
-  JOLT_GITLIBS_DIR: ${{ github.workspace }}/.ci-deps/gitlibs
-  JOLT_MAVEN_REPOSITORY: ${{ github.workspace }}/.ci-deps/m2
-
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # 22.04's glibc, so the binary runs there and on anything newer
-          - os: ubuntu-22.04
-            target: x86_64-linux
-          - os: macos-latest
-            target: aarch64-macos
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
+  linux:
+    uses: ./.github/workflows/build-binary.yml
+    with:
+      # 22.04's glibc, so the binary runs there and on anything newer
+      os: ubuntu-22.04
+      target: x86_64-linux
       # the input for a manual run, the tag's name for a tag push
-      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
 
-      - uses: jlt-commons/setup-jolt@v1
-        with:
-          version: ${{ env.JOLT_VERSION }}
+  macos:
+    uses: ./.github/workflows/build-binary.yml
+    with:
+      os: macos-latest
+      target: aarch64-macos
+      version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
 
-      - name: Cache deps
-        uses: actions/cache@v6
-        with:
-          path: .ci-deps
-          key: joltdeps-${{ matrix.target }}-${{ hashFiles('deps.edn') }}
-          restore-keys: joltdeps-${{ matrix.target }}-
-
-      - name: Install libyaml
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            brew list libyaml >/dev/null 2>&1 || brew install libyaml
-          else
-            dpkg -s libyaml-0-2 >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libyaml-0-2; }
-          fi
-
-      - name: Test
-        run: jolt -M:test
-
-      - name: Build binary
-        run: |
-          # a release's binary reports the version it is released as
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "${VERSION#v}" > resources/yeesun/VERSION
-          fi
-          mkdir -p target
-          jolt build -m antq.core -o target/yeesun
-
-      # a release's archive carries its version; any other run's gets the bare name
-      - name: Package
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            name="yeesun-${VERSION}-${{ matrix.target }}"
-          else
-            name="yeesun-${{ matrix.target }}"
-          fi
-          mkdir -p "$name"
-          cp target/yeesun README.md CHANGELOG.md LICENSE "$name/"
-          echo "PKG_DIR=$name" >> "$GITHUB_ENV"
-
-      # Run the packaged binary with the sources and dependencies it was built
-      # from hidden, so it can't lean on files a user's machine won't have.
-      - name: Smoke test
-        run: |
-          mkdir "$RUNNER_TEMP/hidden"
-          mv .ci-deps src resources deps.edn "$RUNNER_TEMP/hidden/"
-          status=0
-          script/smoke-binary.sh "$PKG_DIR/yeesun" || status=$?
-          mv "$RUNNER_TEMP"/hidden/.ci-deps "$RUNNER_TEMP"/hidden/* .
-          exit $status
-
-      - name: Archive
-        run: |
-          tar czf "${PKG_DIR}.tar.gz" "$PKG_DIR"
-          shasum -a 256 "${PKG_DIR}.tar.gz" > "${PKG_DIR}.tar.gz.sha256"
-          echo "PKG=${PKG_DIR}.tar.gz" >> "$GITHUB_ENV"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: binary-${{ matrix.target }}
-          path: |
-            ${{ env.PKG }}
-            ${{ env.PKG }}.sha256
-          if-no-files-found: error
-
+  # Doesn't wait for macOS: when GitHub is short of macOS runners, that job can
+  # queue for a long time or be dropped.
   release:
-    needs: build
+    needs: linux
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -163,9 +88,8 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: binary-*
+          name: binary-x86_64-linux
           path: binaries
-          merge-multiple: true
 
       # --target tags the commit when the tag doesn't exist yet (a manual run)
       - name: Release
@@ -175,10 +99,31 @@ jobs:
 
           See CHANGELOG.md for what changed, and README.md for the options.
 
-          The macOS binary is unsigned. Clear the quarantine flag before the first run: `xattr -d com.apple.quarantine yeesun`.
+          The macOS archive is added when its build finishes, which can be later than the Linux one. That binary is unsigned. Clear the quarantine flag before the first run: `xattr -d com.apple.quarantine yeesun`.
           NOTES
           gh release create "$VERSION" \
             --target "$GITHUB_SHA" \
             --title "yeesun $VERSION" \
             --notes-file notes.md \
             binaries/*
+
+  # Adds the macOS archive to the release. If the macOS build was dropped, use
+  # "Re-run failed jobs" on this run and it is added then.
+  release-macos:
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: binary-aarch64-macos
+          path: binaries
+
+      - name: Add to the release
+        run: gh release upload "$VERSION" binaries/*
