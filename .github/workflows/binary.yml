@@ -6,7 +6,7 @@ name: binary
 #
 # A release happens only when a v* tag is pushed, or when "Run workflow" on main
 # is given a version, which tags that commit. The v keeps these tags apart from
-# antq's own (2.12.1), which publish.yml sends to Clojars.
+# antq's own (2.12.1), which are still in this repository.
 on:
   push:
     branches: [main]
@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .ci-deps
-          key: joltdeps-${{ matrix.target }}-${{ hashFiles('deps.edn', 'jolt/deps.edn') }}
+          key: joltdeps-${{ matrix.target }}-${{ hashFiles('deps.edn') }}
           restore-keys: joltdeps-${{ matrix.target }}-
 
       - name: Install libyaml
@@ -70,13 +70,16 @@ jobs:
           fi
 
       - name: Test
-        run: jolt -M:jolt-test
+        run: jolt -M:test
 
       - name: Build binary
         run: |
+          # a release's binary reports the version it is released as
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "${VERSION#v}" > resources/yeesun/VERSION
+          fi
           mkdir -p target
-          cd jolt
-          jolt build -m antq.core -o ../target/yeesun
+          jolt build -m antq.core -o target/yeesun
 
       # a release's archive carries its version; any other run's gets the bare name
       - name: Package
@@ -87,7 +90,7 @@ jobs:
             name="yeesun-${{ matrix.target }}"
           fi
           mkdir -p "$name"
-          cp target/yeesun README.adoc CHANGELOG.adoc LICENSE "$name/"
+          cp target/yeesun README.md CHANGELOG.md LICENSE "$name/"
           echo "PKG_DIR=$name" >> "$GITHUB_ENV"
 
       # Run the packaged binary with the sources and dependencies it was built
@@ -95,7 +98,7 @@ jobs:
       - name: Smoke test
         run: |
           mkdir "$RUNNER_TEMP/hidden"
-          mv .ci-deps src resources jolt "$RUNNER_TEMP/hidden/"
+          mv .ci-deps src resources deps.edn "$RUNNER_TEMP/hidden/"
           status=0
           script/smoke-binary.sh "$PKG_DIR/yeesun" || status=$?
           mv "$RUNNER_TEMP"/hidden/.ci-deps "$RUNNER_TEMP"/hidden/* .
@@ -170,7 +173,7 @@ jobs:
           cat > notes.md <<'NOTES'
           Standalone yeesun binaries for Linux (x86_64) and macOS (arm64). They need no JVM, Clojure or Jolt, only git, OpenSSL 3 and libyaml.
 
-          See CHANGELOG.adoc for what changed, and README.adoc for the options and what isn't supported on Jolt.
+          See CHANGELOG.md for what changed, and README.md for the options.
 
           The macOS binary is unsigned. Clear the quarantine flag before the first run: `xattr -d com.apple.quarantine yeesun`.
           NOTES

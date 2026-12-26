@@ -1,24 +1,15 @@
 (ns ^:no-doc antq.impl.antq-meta
-  "Metadata about antq itself"
+  "Metadata about yeesun itself"
   (:require
    [antq.impl.resolver :as resolver]
    [clojure.java.io :as io]
    [clojure.string :as str]))
 
-(def antq-version
-  (-> (io/resource "com.github.liquidz/antq/VERSION")
+(def version
+  (-> (io/resource "yeesun/VERSION")
       slurp
       str/trim))
 
 (def user-agent
-  "As per convention discussed for clojars"
-  (str "antq/" antq-version " " resolver/description))
-
-(comment
-  antq-version
-  ;; => "2.12.119-SNAPSHOT"
-
-  user-agent
-  ;; => "antq/2.12.119-SNAPSHOT tools.deps/0.31.1646"
-
-  :eoc)
+  "As per convention discussed for clojars, e.g. `yeesun/0.1.0 jolt/0.8.37`"
+  (str "yeesun/" version " " resolver/description))

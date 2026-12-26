@@ -4,42 +4,22 @@
    [antq.impl.antq-meta :as antq-meta]
    [antq.impl.resolver :as resolver]
    [antq.log :as log]
-   [antq.util.bb :refer [if-bb]]
    [antq.util.file :as u.file]
-   [antq.util.leiningen :as u.lein]
    [antq.util.ver :as u.ver]
    [antq.util.xml :as u.xml]
+   [babashka.fs :as fs]
    [babashka.http-client :as http]
    [clojure.java.io :as io]
    [clojure.string :as str])
   (:import
-   (java.net
-    Authenticator
-    PasswordAuthentication)
    (java.time
     ZonedDateTime)
    (java.time.format
     DateTimeFormatter)))
 
-(if-bb (require '[babashka.deps.maven :as deps.maven]) nil)
-
 (def default-repos
   {"central" {:url "https://repo1.maven.org/maven2/"}
    "clojars" {:url "https://repo.clojars.org/"}})
-
-(defn normalize-repo-url
-  "c.f. https://clojure.org/reference/deps_and_cli#_maven_s3_repos"
-  [url]
-  (str/replace url #"^s3p://" "s3://"))
-
-(defn normalize-repos
-  [repos]
-  (reduce-kv
-   (fn [acc k v]
-     (assoc acc k (if (contains? v :url)
-                    (update v :url normalize-repo-url)
-                    v)))
-   {} repos))
 
 (defn snapshot?
   [s]
@@ -47,47 +27,6 @@
     (or (str/includes? (str/lower-case s) "snapshot")
         (u.ver/timestamped-snapshot? s))
     false))
-
-;; XXX: this doesn't handle (yet) config like this:
-;; {"something" {:url "https://some.thing"
-;;               :username [:env/user :gpg]
-;;               :password [:env/pass :gpg]}}
-(defn ensure-username-or-password
-  [x]
-  (cond
-    (string? x) x
-    (sequential? x) (or (some #(if (string? %) % (u.lein/env %)) x)
-                        (str x))
-    :else (or (u.lein/env x)
-              (str x))))
-
-(defn- get-auth-info
-  [repository]
-  (let [[id {:keys [url username password creds]}] repository]
-    (cond
-      (and username password)
-      {:id id
-       :username username
-       :password password}
-
-      (= :gpg creds)
-      (let [credential-info (u.lein/get-credential url)]
-        {:id id
-         :username (:username credential-info)
-         :password (:password credential-info)}))))
-
-(defn credentials
-  "Returns repository id to :url, :username and :password for the
-  repositories with credentials."
-  [repositories]
-  (into {}
-        (keep (fn [[id {:keys [url]} :as repository]]
-                (let [{:keys [username password]} (get-auth-info repository)]
-                  (when (and username password)
-                    [id {:url url
-                         :username (ensure-username-or-password username)
-                         :password (ensure-username-or-password password)}]))))
-        repositories))
 
 (defn read-pom
   "Returns the url and scm url of a POM file as a map."
@@ -123,6 +62,32 @@
 (def get-local-versions
   (memoize get-local-versions*))
 
+(defn- repository-versions
+  "Returns nil, with a warning, when the repository can't be read."
+  [[id repo] lib]
+  (try
+    (fs/with-temp-dir [dir {}]
+      (some->> (resolver/fetch! {id repo}
+                                (str (resolver/lib-path lib) "/maven-metadata.xml")
+                                (fs/file dir "maven-metadata.xml"))
+               slurp
+               resolver/parse-xml
+               xml-seq
+               (u.xml/get-tags :version)
+               (mapv (comp first :content))))
+    (catch Exception ex
+      (log/warn (str "Failed to get the versions of " lib " from " id ": " (ex-message ex))))))
+
+(defn get-versions
+  "Returns the versions of `name` in all of the repositories."
+  [name {:keys [repositories]}]
+  (let [lib (cond-> name (string? name) symbol)]
+    (->> repositories
+         (filter (comp :url val))
+         (mapcat #(repository-versions % lib))
+         (distinct)
+         (vec))))
+
 (defn pom-url
   "Returns the URL of the POM of `version` in the repository at `repo-url`.
   A classifier in `dep-name` (`lib$natives-linux`) is dropped: all classifiers share one POM."
@@ -146,42 +111,25 @@
 
 (defn last-modified
   "Returns the `Last-Modified` header of `url` as an Instant, or nil if it can't be read."
-  [url {:keys [username password]}]
+  [url]
   (try
     (let [resp (http/head url
-                          (cond-> {:client http-client
-                                   :timeout const/maven-timeout-msec
-                                   ;; we aren't technically calling from aether libs here, but we are still
-                                   ;; hitting maven repos, so apply aether sys prop if set
-                                   :headers {:user-agent (or (System/getProperty "aether.connector.userAgent")
-                                                             antq-meta/user-agent)}
-                                   :throw false}
-                            (and username password)
-                            (assoc :basic-auth [username password])))]
+                          {:client http-client
+                           :timeout const/maven-timeout-msec
+                           :headers {:user-agent antq-meta/user-agent}
+                           :throw false})]
       (when (= 200 (:status resp))
         (when-let [lm (header resp "last-modified")]
           (-> (ZonedDateTime/parse lm DateTimeFormatter/RFC_1123_DATE_TIME)
               .toInstant))))
     (catch Exception _ nil)))
 
-(defn- resolved-repositories
-  "Returns maps with `:id`, `:url`, `:username` and `:password` to look up `dep-name` in.
-  babashka has no Maven resolver, so it keeps the credentials from `repositories` only."
-  [repositories dep-name version]
-  (if-bb
-   (let [creds (credentials repositories)]
-     (map (fn [[id {:keys [url]}]]
-            (assoc (get creds id) :id id :url url))
-          repositories))
-   ((requiring-resolve 'antq.util.aether/resolved-repositories)
-    dep-name version {:repositories (into {} (filter (comp :url val)) repositories)})))
-
 (defn- release-date*
   [repositories dep-name version]
-  (or (some (fn [{:keys [url] :as repo}]
+  (or (some (fn [{:keys [url]}]
               (when url
-                (last-modified (pom-url url dep-name version) repo)))
-            (resolved-repositories repositories dep-name version))
+                (last-modified (pom-url url dep-name version))))
+            (vals repositories))
       (do (log/debug (str "Failed to get the release date of " dep-name " " version
                           " from the repositories " (str/join ", " (keys repositories))))
           nil)))
@@ -189,38 +137,5 @@
 (def release-date
   "Returns the release date of a version as an Instant, or nil.
   It is the `Last-Modified` header of the version's POM in the first repository that has one.
-  Without one, logs a warning (shown with `--verbose`).
-  On the JVM, the repositories are taken as tools.deps resolves them: central and clojars first,
-  mirrors and credentials from settings.xml applied."
+  Without one, logs a warning (shown with `--verbose`)."
   (memoize release-date*))
-
-(defn authenticator
-  ^Authenticator
-  [^String username ^String password]
-  (proxy [Authenticator] []
-    (getPasswordAuthentication []
-      (PasswordAuthentication. username (char-array password)))))
-
-(defn- active-proxy
-  []
-  (if-bb
-   (deps.maven/active-proxy)
-   (let [^org.apache.maven.settings.Settings settings ((requiring-resolve 'antq.util.aether/get-maven-settings) {})]
-     (when-let [^org.apache.maven.settings.Proxy prxy
-                (some-> settings (.getActiveProxy))]
-       {:host (.getHost prxy)
-        :port (.getPort prxy)
-        :username (.getUsername prxy)
-        :password (.getPassword prxy)}))))
-
-(defn initialize-proxy-setting!
-  []
-  (when-let [{:keys [host port username password]} (active-proxy)]
-    (System/setProperty "http.proxyHost" host)
-    (System/setProperty "http.proxyPort" (str port))
-    (System/setProperty "https.proxyHost" host)
-    (System/setProperty "https.proxyPort" (str port))
-    (when (and username password)
-      (System/setProperty "jdk.http.auth.tunneling.disabledSchemes" "")
-      (System/setProperty "jdk.http.auth.proxying.disabledSchemes" "")
-      (Authenticator/setDefault (authenticator username password)))))

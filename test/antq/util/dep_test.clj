@@ -58,9 +58,9 @@
   (t/is (match?
          (m/nested-equals
           {:repositories (assoc u.mvn/default-repos
-                                "foo" {:url "s3://foo"})
+                                "foo" {:url "https://foo.example.com"})
            :snapshots? true})
-         (sut/repository-opts (r/map->Dependency {:repositories {"foo" {:url "s3p://foo"}}
+         (sut/repository-opts (r/map->Dependency {:repositories {"foo" {:url "https://foo.example.com"}}
                                                   :version "1.0.0-SNAPSHOT"}))))
   (t/is (match?
          (m/nested-equals
@@ -69,9 +69,8 @@
          (sut/repository-opts (r/map->Dependency {:version "1.0.0-20240101.120000-1"})))))
 
 (t/deftest project-files-test
-  (t/is (match? (m/nested-equals [{:project-type :t1 :file (h/os-path "test/resources/dep/gradle_multi_module/gradle/libs.versions.toml")}
-                                  {:project-type :t1 :file (h/os-path "test/resources/dep/gradle_multi_module/lib/build.gradle.kts")}
-                                  {:project-type :t1 :file (h/os-path "test/resources/dep/gradle_multi_module/settings.gradle.kts")}
+  (t/is (match? (m/nested-equals [{:project-type :t1 :file (h/os-path "test/resources/dep/jolt_project/.github/workflows/ci.yml")}
+                                  {:project-type :t1 :file (h/os-path "test/resources/dep/jolt_project/deps.edn")}
                                   {:project-type :t1 :file (h/os-path "test/resources/dep/test_bb.edn")}])
                 (sut/project-files {:dirs ["missing-dir1"
                                            "test/resources/dep"
@@ -81,8 +80,8 @@
                                     :default-files ["missing1.edn"
                                                     "test_bb.edn"
                                                     "missing2.edn"
-                                                    {:root-dir "gradle_multi_module" :file-pat #".*\.(toml|kts)"}
-                                                    {:root-dir "missing/dir/here" :file-pat #".*\.(edn|gradle)"}]}))
+                                                    {:root-dir "jolt_project" :file-pat #".*\.(edn|yml)"}
+                                                    {:root-dir "missing/dir/here" :file-pat #".*\.(edn|yml)"}]}))
         "several discovered files")
   (t/is (match? []
                 (sut/project-files {:dirs []}

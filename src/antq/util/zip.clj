@@ -61,7 +61,9 @@
                                    :antq/orig-content content
                                    :antq/file (str f))))))
 
-(defn- lines [s] (str/split s #"\n" -1))
+(defn- lines
+  [s]
+  (str/split s #"\n" -1))
 
 (defn- lf
   "rewrite-indented emits \\r\\n on Windows. Compare and rebuild with \\n
@@ -69,7 +71,9 @@
   [s]
   (str/replace s "\r\n" "\n"))
 
-(defn- indented-round-trip [s] (lf (ri.zip/root-string (ri.zip/of-string s))))
+(defn- indented-round-trip
+  [s]
+  (lf (ri.zip/root-string (ri.zip/of-string s))))
 
 (defn- align
   "For each line of the parser's round trip, the index of the original line

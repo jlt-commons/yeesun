@@ -1,34 +1,16 @@
-;; Fail if using Clojure version before 1.11.4
-;; (qualifying vars to appease Eastwood linter which will outright fail otherwise)
-(clojure.core/let [v clojure.core/*clojure-version*]
-  (clojure.core/when (clojure.core/neg? (clojure.core/compare
-                                         [(:major v) (:minor v) (:incremental v)]
-                                         [1 11 4]))
-    (.println ^java.io.PrintWriter clojure.core/*err* "antq requires Clojure 1.11.4 or later.")
-    (System/exit 1)))
-
 (ns antq.core
   (:gen-class)
   (:require
    [antq.changelog :as changelog]
    [antq.cli]
    [antq.dep.babashka :as dep.bb]
-   [antq.dep.boot :as dep.boot]
-   [antq.dep.circle-ci :as dep.circle-ci]
    [antq.dep.clojure :as dep.clj]
-   [antq.dep.clojure.tool :as dep.clj.tool]
    [antq.dep.github-action :as dep.gh-action]
-   [antq.dep.gradle :as dep.gradle]
-   [antq.dep.leiningen :as dep.lein]
-   [antq.dep.pom :as dep.pom]
-   [antq.dep.shadow :as dep.shadow]
-   [antq.dep.transitive :as dep.transitive]
    [antq.diff :as diff]
    [antq.diff.git-sha]
    [antq.diff.github-tag]
    [antq.diff.java]
    [antq.log :as log]
-   [antq.record :as r]
    [antq.report :as report]
    [antq.report.edn]
    [antq.report.format]
@@ -36,14 +18,8 @@
    [antq.report.table]
    [antq.tag-sha :as tag-sha]
    [antq.upgrade :as upgrade]
-   [antq.upgrade.boot]
-   [antq.upgrade.circle-ci]
    [antq.upgrade.clojure]
-   [antq.upgrade.clojure.tool]
    [antq.upgrade.github-action]
-   [antq.upgrade.leiningen]
-   [antq.upgrade.pom]
-   [antq.upgrade.shadow]
    [antq.util.ansi :as ansi]
    [antq.util.dep :as u.dep]
    [antq.util.exception :as u.ex]
@@ -52,7 +28,6 @@
    [antq.util.report :as u.report]
    [antq.util.ver :as u.ver]
    [antq.ver :as ver]
-   [antq.ver.circle-ci-orb]
    [antq.ver.git-sha]
    [antq.ver.git-tag-and-sha]
    [antq.ver.github-tag]
@@ -208,7 +183,7 @@
 
 (defn- validate-cooldown!
   "Throws for a `:cooldown` that isn't like `7d`. The CLI checks it earlier; this covers
-  `antq.api` and the Lein plugin."
+  other callers."
   [{:keys [cooldown]}]
   (when (and (some? cooldown)
              (not (u.report/cooldown-days cooldown)))
@@ -220,9 +195,6 @@
   (validate-cooldown! options)
   (let [forced-artifacts (forced-artifact-version-map options)
         org-deps (cond->> deps
-                   (:transitive options)
-                   (concat (dep.transitive/resolve-transitive-deps deps))
-
                    :always
                    (remove #(or (skip-artifacts? % options)
                                 (using-release-version? %)))
@@ -233,18 +205,15 @@
         uniq-deps-with-vers (doall (pmap #(assoc-versions % options) uniq-deps))
         _ (report/deinit-progress uniq-deps options)
         assoc-latest-version* #(assoc-latest-version % options)
+        ;; realized here, so the lookups are done before anything is reported
         version-checked-deps (->> org-deps
                                   (pmap (comp dissoc-no-longer-used-keys
                                               assoc-latest-version*
-                                              #(complete-versions-by % uniq-deps-with-vers))))
-        parent-dep-names (->> version-checked-deps
-                              (remove ver/latest?)
-                              (keep :parent)
-                              (set))]
+                                              #(complete-versions-by % uniq-deps-with-vers)))
+                                  (doall))]
     (->> version-checked-deps
          (remove #(and (not (:forced-version %))
-                       (ver/latest? %)
-                       (not (contains? parent-dep-names (:name %))))))))
+                       (ver/latest? %))))))
 
 (defn ^:no-doc assoc-changes-url
   [{:as version-checked-dep :keys [version latest-version]}]
@@ -276,17 +245,13 @@
 
 (defn- up-to-date?
   "True for a dep in the `outdated-deps` result that has nothing to upgrade: held by the cooldown
-  (no version old enough), or at its latest version and only listed as the parent of an outdated
-  dep (`--transitive`)."
+  (no version old enough)."
   [dep]
-  (or (and (:cooldown dep)
-           (nil? (:cooldown-version dep)))
-      (and (not (:forced-version dep))
-           (ver/latest? dep))))
+  (and (:cooldown dep)
+       (nil? (:cooldown-version dep))))
 
 (defn ^:no-doc exit-code
-  "Returns the exit code for the result of `antq`: 1 if a dep can be upgraded, else 0.
-  Used by the CLI and the Leiningen plugin, so both report the same."
+  "Returns the exit code for the result of `antq`: 1 if a dep can be upgraded, else 0."
   [outdated-deps]
   (if (every? up-to-date? outdated-deps) 0 1))
 
@@ -295,41 +260,13 @@
   (system-exit (exit-code outdated-deps)))
 
 (defn- discover-files
-  [{:keys [skip check-gradle check-clojure-tools] :as options}]
+  [{:keys [skip] :as options}]
   (let [skip (set skip)]
-    (reduce (fn [acc [project-type discover-fn]]
-              (cond
-                ;; `gradle` is a special case because it requires `check-gradle` and we want to
-                ;; log discovered projects unless gradle has been explicitly skipped
-                (and (= :gradle project-type) (not (:gradle skip)))
-                (let [items (discover-fn options)]
-                  (if check-gradle
-                    (apply conj acc items)
-                    (do (doseq [i items]
-                          (log/warn (format (str "Skipping Gradle project discovered via %s, use:\n"
-                                                 " --check-gradle to check it\n"
-                                                 " --skip=gradle to suppress this message")
-                                            (:file i))))
-                        acc)))
-
-                ;; `clojure-tool` is a special case because it requires `check-clojure-tools`
-                (or (project-type skip)
-                    (and (= :clojure-tool project-type) (not check-clojure-tools)))
-                acc
-
-                :else
-                (apply conj acc (discover-fn options))))
-            []
-            [[:boot dep.boot/discover-files]
-             [:circle-ci dep.circle-ci/discover-files]
-             [:clojure-cli dep.clj/discover-files]
-             [:github-action dep.gh-action/discover-files]
-             [:pom dep.pom/discover-files]
-             [:shadow-cljs dep.shadow/discover-files]
-             [:leiningen dep.lein/discover-files]
-             [:babashka dep.bb/discover-files]
-             [:gradle dep.gradle/discover-files]
-             [:clojure-tool dep.clj.tool/discover-files]])))
+    (->> [[:clojure-cli dep.clj/discover-files]
+          [:github-action dep.gh-action/discover-files]
+          [:babashka dep.bb/discover-files]]
+         (remove (comp skip first))
+         (into [] (mapcat (fn [[_ discover-fn]] (discover-fn options)))))))
 
 (defn- index-by-unique-file
   [files desc]
@@ -379,16 +316,9 @@
        (add-user-files options)
        (reduce (fn [acc {:keys [project-type file]}]
                  (let [deps (case project-type
-                              :boot (dep.boot/load-deps file)
-                              :circle-ci (dep.circle-ci/load-deps file)
                               :clojure-cli (dep.clj/load-deps file)
                               :github-action (dep.gh-action/load-deps file)
-                              :pom (dep.pom/load-deps file)
-                              :shadow-cljs (dep.shadow/load-deps file)
-                              :leiningen (dep.lein/load-deps file)
-                              :babashka (dep.bb/load-deps file)
-                              :gradle (dep.gradle/load-deps file)
-                              :clojure-tool (dep.clj.tool/load-deps file))]
+                              :babashka (dep.bb/load-deps file))]
                    (into acc deps)))
                [])
        (distinct)
@@ -456,57 +386,37 @@
         (system-exit 0))
 
       :else
-      (do
-        (u.maven/initialize-proxy-setting!)
-        (let [opts (cond-> opts
-                     ;; cli allows dupe :dirs for historical compatibility, we dedupe here and expand home
-                     :always (update :dirs #(mapv u.file/tilde->home %))
-                     :always (update :dirs u.file/distinct-files)
-                     ;; cli has already erred on dupes for :files, we just need to expand home
-                     :always (update :files #(mapv (fn [f] (update f :file u.file/tilde->home)) %))
-                     ;; Force "format" reporter when :error-format is specified
-                     (some? (:error-format opts)) (assoc :reporter "format"))
-              deps (fetch-deps opts)]
-          (if-not (seq deps)
-            (do (log/error "No dependencies found to analyze")
-                (system-exit 1))
-            (if (:tag-bare-shas opts)
-              (let [entries (tag-sha/tag-bare-shas! deps opts)]
-                (println (json/write-str entries))
-                (system-exit (if (some #(contains? #{"tagged" "taggable"} (:result %)) entries)
-                               1
-                               0)))
-              (let [outdated (antq opts deps)]
-                (report/reporter outdated opts)
-                (cond-> outdated
-                  (:upgrade opts)
-                  (-> (upgrade/upgrade! opts)
-                      ;; get non-upgraded deps
-                      (get false))
-                  :always
-                  (exit))))))))))
-
-(defn latest
-  "Entrypoint for finding latest version of a library via -X cli usage.
-
-  See [docs](/doc/latest-version-of-a-specific-library.adoc)."
-  [arg-map]
-  (let [dep-name (case (:type arg-map)
-                   :java (let [[group-id artifact-id] (str/split (str (:name arg-map "")) #"/" 2)]
-                           (str group-id "/" (or artifact-id group-id)))
-                   (str (:name arg-map)))
-        dep-type (:type arg-map :java)]
-    (-> (r/map->Dependency
-         {:type dep-type
-          :name dep-name})
-        (ver/get-sorted-versions {})
-        (first)
-        (println))))
+      (let [opts (cond-> opts
+                   ;; cli allows dupe :dirs for historical compatibility, we dedupe here and expand home
+                   :always (update :dirs #(mapv u.file/tilde->home %))
+                   :always (update :dirs u.file/distinct-files)
+                   ;; cli has already erred on dupes for :files, we just need to expand home
+                   :always (update :files #(mapv (fn [f] (update f :file u.file/tilde->home)) %))
+                   ;; Force "format" reporter when :error-format is specified
+                   (some? (:error-format opts)) (assoc :reporter "format"))
+            deps (fetch-deps opts)]
+        (if-not (seq deps)
+          (do (log/error "No dependencies found to analyze")
+              (system-exit 1))
+          (if (:tag-bare-shas opts)
+            (let [entries (tag-sha/tag-bare-shas! deps opts)]
+              (println (json/write-str entries))
+              (system-exit (if (some #(contains? #{"tagged" "taggable"} (:result %)) entries)
+                             1
+                             0)))
+            (let [outdated (antq opts deps)]
+              (report/reporter outdated opts)
+              (cond-> outdated
+                (:upgrade opts)
+                (-> (upgrade/upgrade! opts)
+                    ;; get non-upgraded deps
+                    (get false))
+                :always
+                (exit)))))))))
 
 (defn -main
-  "Entrypoint for clojure -M cli usage.
-
-  See [docs](/README.adoc#usage-clojure-cli)."
+  "The command line, and the entry point of the standalone binary.
+  See README.md for the options."
   [& args]
   (if (antq.cli/completions-args? args)
     (antq.cli/completions args)

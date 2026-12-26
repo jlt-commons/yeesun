@@ -17,23 +17,8 @@
 
 (def ^:private valid-project-type
   ["babashka"
-   "boot"
-   "circle-ci"
    "clojure-cli"
-   "clojure-tools"
-   "github-action"
-   "gradle"
-   "leiningen"
-   "pom"
-   "shadow-cljs"])
-
-(def ^:private valid-for-skip
-  (into [] (remove #{"clojure-tools"} valid-project-type)))
-
-(def ^:private project-type-valid-for-file
-  (into [] (remove #{"gradle" "clojure-tools"} valid-project-type)))
-
-(declare styled-long-opt)
+   "github-action"])
 
 (defn- multi-value
   ([coll arg-value]
@@ -56,17 +41,12 @@
                                     [":" "colon"])
          extra-tip (when (= :path sep-type)
                      "\n(Separator char for this option is OS-specific : on macOS/Linux ; on Windows)")]
-     {:clojure-tool (str (format "for multiple, use a vector, ex: '[%s]'\n or use %s separators: %s"
-                                 (str/join " " sample-values)
-                                 sep-char-name
-                                 (str/join sep-char sample-values))
-                         extra-tip)
-      :cli (str (format "for multiple, repeat arg, ex: %s\n or use %s separators: %s=%s"
-                        (str/join " " (mapv #(str option "=" %) sample-values))
-                        sep-char-name
-                        option
-                        (str/join sep-char sample-values))
-                extra-tip)})))
+     (str (format "for multiple, repeat arg, ex: %s\n or use %s separators: %s=%s"
+                  (str/join " " (mapv #(str option "=" %) sample-values))
+                  sep-char-name
+                  option
+                  (str/join sep-char sample-values))
+          extra-tip))))
 
 (def ^:private path-multi-value-tip #(multi-value-tip %1 %2 :path))
 
@@ -120,9 +100,9 @@
    :skip
    {:ref "<project-type>"
     :collect multi-value
-    :enum valid-for-skip
-    :desc (str "One of: " (str/join "|" valid-for-skip))
-    :extra-desc (multi-value-tip "--skip" ["pom" "leiningen"])}
+    :enum valid-project-type
+    :desc (str "One of: " (str/join "|" valid-project-type))
+    :extra-desc (multi-value-tip "--skip" ["babashka" "github-action"])}
 
    :error-format
    {:ref "<error-format>"
@@ -159,11 +139,10 @@
    {:coerce [(compound-value-coercer :project-type :file)]
     :ref "<project-type>=<file>"
     :desc (str "Analyze a specific <file> of <project-type>\n"
-               "<project-type> one of: " (str/join "|" project-type-valid-for-file))
-    :extra-desc {:clojure-tool "for multiple use a vector, ex: '[\"clojure-cli=foo.edn\" \"pom=foo.xml\"]'"
-                 :cli "for multiple, repeat arg, ex: --file=clojure-cli=foo.edn --file=pom=foo.xml"}
+               "<project-type> one of: " (str/join "|" valid-project-type))
+    :extra-desc "for multiple, repeat arg, ex: --file=clojure-cli=foo.edn --file=babashka=bar.edn"
     :validate (compound-value-validator
-               [#(enum-check "<project-type>" project-type-valid-for-file (:project-type %))
+               [#(enum-check "<project-type>" valid-project-type (:project-type %))
                 #(field-must-be-specified-check "<file>" (:file %))
                 #(file-exists-check "<file>" (:file %))
                 #(is-file-check "<file>" (:file %))])}
@@ -188,25 +167,13 @@
    {:coerce boolean
     :desc "Add the matching :git/tag to git deps pinned by sha alone; with --upgrade, write it"}
 
-   :download
-   {:coerce boolean
-    :desc "Download updated dependencies"}
-
    :ignore-locals
    {:coerce boolean
     :desc "Ignore versions installed in your local maven repository"}
 
-   :check-clojure-tools
-   {:coerce boolean
-    :desc "Detect outdated clojure tools in ~/.clojure/tools"}
-
-   :check-gradle
-   {:coerce boolean
-    :desc "Detect outdated deps in Gradle projects"}
-
    :no-diff
    {:coerce :boolean
-    :deprecated-fn (fn [m] (format "Please use %s instead." (styled-long-opt :no-changes m)))}
+    :deprecated "Please use --no-changes instead."}
 
    :no-changes
    {:coerce boolean
@@ -215,10 +182,6 @@
    :changes-in-table
    {:coerce boolean
     :desc "Show changes URLs in table when using table reporter"}
-
-   :transitive
-   {:coerce boolean
-    :desc "Scan outdated transitive deps"}
 
    :no-progress
    {:coerce boolean
@@ -237,11 +200,6 @@
     :desc (str "Add cooldown reporting, suggest/upgrade releases at least <duration> old, e.g. 7d.\n"
                " applies to Maven dependencies only.")}
 
-   :usage-help-style
-   {:coerce :keyword
-    :default :cli
-    :desc "Internal opt to control style of usage help"}
-
    :version
    {:coerce :boolean
     :desc "Show version"}
@@ -256,44 +214,35 @@
   (subs (str kw) 1))
 
 (defn- styled-long-opt
-  [longopt {:keys [usage-help-style]}]
-  (if (= :clojure-tool usage-help-style)
-    longopt
-    (str "--" (kw->str longopt))))
+  [longopt]
+  (str "--" (kw->str longopt)))
 
 (defn- styled-alias
-  [alias {:keys [usage-help-style]}]
-  (if (= :clojure-tool usage-help-style)
-    alias
-    (str "-" (kw->str alias))))
+  [alias]
+  (str "-" (kw->str alias)))
 
 (defn- fmt-option-ref
-  [long-opt ref {:keys [usage-help-style] :as opts}]
-  (let [option (styled-long-opt long-opt opts)
-        option (if (and ref (= :cli usage-help-style))
-                 (str option "=")
-                 (str option " "))]
-    (str option ref)))
+  [long-opt ref]
+  (str (styled-long-opt long-opt) (if ref "=" " ") ref))
 
 (defn- opts->table
   "Based on bb cli opts->table but uses less screen width."
-  [{:keys [spec order opts]}]
-  (let [usage-help-style (:usage-help-style opts)]
-    (mapv (fn [[long-opt {:keys [alias default default-desc ref desc extra-desc]}]]
-            (let [option (cond->> (fmt-option-ref long-opt ref opts)
-                           alias (str (styled-alias alias opts) ","))
-                  desc (->> [(if-let [default (or default-desc
-                                                  (when (some? default) (str default)))]
-                               (format "%s\n default: %s" desc default)
-                               desc)
-                             (when-let [extra-desc (get extra-desc usage-help-style)]
-                               (str " " extra-desc))]
-                            (keep identity)
-                            (str/join "\n"))]
+  [{:keys [spec order]}]
+  (mapv (fn [[long-opt {:keys [alias default default-desc ref desc extra-desc]}]]
+          (let [option (cond->> (fmt-option-ref long-opt ref)
+                         alias (str (styled-alias alias) ","))
+                desc (->> [(if-let [default (or default-desc
+                                                (when (some? default) (str default)))]
+                             (format "%s\n default: %s" desc default)
+                             desc)
+                           (when extra-desc
+                             (str " " extra-desc))]
+                          (keep identity)
+                          (str/join "\n"))]
 
-              [option desc]))
-          (let [order (or order (keys spec))]
-            (map (fn [k] [k (spec k)]) order)))))
+            [option desc]))
+        (let [order (or order (keys spec))]
+          (map (fn [k] [k (spec k)]) order))))
 
 (defn- format-opts
   "customized bb cli format-opts"
@@ -308,85 +257,50 @@
                 {:type :antq/cli
                  :cause :deprecation
                  :msg (format "%s is deprecated and will be deleted in a future release. %s"
-                              (styled-long-opt deprecated-opt opts)
-                              ((-> cli-options deprecated-opt :deprecated-fn) opts))}))
+                              (styled-long-opt deprecated-opt)
+                              (-> cli-options deprecated-opt :deprecated))}))
             [:no-diff])))
 
-
-(defn- opts->args
-  [m]
-  (->> m
-       (reduce (fn [acc [k v]]
-                 (if (vector? v)
-                   (apply conj acc (interleave (repeat k) v))
-                   (conj acc k v)))
-               [])
-       (mapv #(if-not (string? %) (pr-str %) %))))
-
 (defn- post-validation-errors
-  [{:keys [file] :as opts}]
+  [{:keys [file]}]
   (loop [user-files file
          unique-files {}]
     (when-let [uf (first user-files)]
       (let [unique (-> uf :file u.file/tilde->home fs/real-path)]
         (if-let [dupe (get unique-files unique)]
           [{:msg (format "%s values must be unique, dupe found: %s"
-                         (styled-long-opt :file opts)
+                         (styled-long-opt :file)
                          (str/join " & " (distinct [(format "%s=%s" (:project-type dupe) (:file dupe))
                                                     (format "%s=%s" (:project-type uf) (:file uf))])))}]
           (recur (rest user-files)
                  (assoc unique-files unique uf)))))))
 
-(defn- antq-short-version
+(defn- short-version
   []
-  (str "antq " antq-meta/antq-version))
+  (str "yeesun " antq-meta/version))
 
-(defn- antq-long-version
+(defn- long-version
   []
-  (str (antq-short-version) " on "
-       (if-let [[platform version] (some (fn [platform]
-                                           (when-let [v (System/getProperty (str platform ".version"))]
-                                             [platform v]))
-                                         ["babashka" "jolt"])]
-         (str platform " " version)
-         ;; prefer java.vendor.version for version of tool rather than version of Java it implements
-         (let [java-vendor-version (or (System/getProperty "java.vendor.version")
-                                       (str (System/getProperty "java.vendor") " "
-                                            (System/getProperty "java.version")))]
-           (str "Java " java-vendor-version)))))
+  (str (short-version) " on jolt " (System/getProperty "jolt.version")))
 
 (defn usage-help
-  "Return usage help as a string
-
-  opts:
-  - `:usage-help-style`
-    - `:cli` for -M style help
-    - `:clojure-tool` for -T and -X style help "
-  [{:keys [opts]}]
-  (str (antq-short-version) "\n\n"
+  "Return usage help as a string"
+  []
+  (str (short-version) "\n\n"
        "USAGE: [options..]\n"
        "\n"
-       (format-opts {:spec cli-options :opts opts
+       (format-opts {:spec cli-options
                      ;; match order from README, exclude deprecated and undocumented options
                      :order [:upgrade :force :jolt :tag-bare-shas :exclude
                              :directory :exclude-cwd :file
                              :focus :skip
-                             :error-format :reporter :no-progress :no-color :download :ignore-locals
-                             :check-clojure-tools :check-gradle :no-changes :changes-in-table :transitive
+                             :error-format :reporter :no-progress :no-color :ignore-locals
+                             :no-changes :changes-in-table
                              :cooldown :verbose :version :help]})))
 
-(defn- help-on-help
-  "Return how to get help as string
-
-  opts:
-  - `:usage-help-style`
-    - `:cli` for -M style help
-    - `:clojure-tool` for -T and -X style help "
-  [{:keys [opts]}]
-  (str "For full usage help, specify: "
-       (case (:usage-help-style opts)
-         :cli "--help"
-         :clojure-tool ":help true")))
+(def ^:private help-on-help
+  "How to get help"
+  "For full usage help, specify: --help")
 
 (defn parse-args
   "Parses command line `args` and returns a map of:
@@ -401,13 +315,13 @@
   [args]
   (let [errors (atom [])
         orig-args args
-        {:keys [opts]} (cli/parse-args args {:spec (select-keys cli-options [:help :version :usage-help-style])})]
+        {:keys [opts]} (cli/parse-args args {:spec (select-keys cli-options [:help :version])})]
     (cond
       (:help opts)
-      {:info (usage-help {:opts opts})}
+      {:info (usage-help)}
 
       (:version opts)
-      {:info (antq-long-version)}
+      {:info (long-version)}
 
       :else
       (let [{:keys [opts]} (cli/parse-args orig-args
@@ -452,18 +366,10 @@
           (assoc :errors errors
                  ;; errors can scroll out of view if we were to provide full usage help, so present
                  ;; a brief note on how to get help instead.
-                 :info (help-on-help {:opts opts}))
+                 :info help-on-help)
 
           :always
           (assoc :opts opts))))))
-
-(defn validate-tool-opts
-  "Validate -T and -X style delivered `opts`, see `parse-args` for returns."
-  [opts]
-  (->> opts
-       opts->args
-       (into [":usage-help-style" ":clojure-tool"])
-       parse-args))
 
 (defn completions-args?
   "Returns true if args request shell completion."
@@ -473,7 +379,7 @@
 (defn completions
   "Prints a shell completion snippet or completion candidates for args."
   [args]
-  (cli/dispatch {:spec (dissoc cli-options :no-diff :usage-help-style)
+  (cli/dispatch {:spec (dissoc cli-options :no-diff)
                  :fn (fn [_])}
                 args
-                {:prog "antq"}))
+                {:prog "yeesun"}))

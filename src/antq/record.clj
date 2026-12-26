@@ -4,10 +4,10 @@
   [:map [:url 'string?]])
 
 (def ?type
-  [:enum :git-sha :git-tag-and-sha :github-tag :java :circle-ci-orb])
+  [:enum :git-sha :git-tag-and-sha :github-tag :java])
 
 (def ?project
-  [:enum :boot :clojure :clojure-tool :github-action :gradle :leiningen :pom :shadow-cljs :circle-ci])
+  [:enum :clojure :github-action])
 
 (def ?dependency
   [:map
@@ -29,7 +29,8 @@
 (def ?dependencies
   [:sequential ?dependency])
 
-;; Also described in antq.api docstring, carry over any updates there
+;; The json and edn reporters print these keys, so removing one changes the output that
+;; other programs read.
 (defrecord Dependency
   [;; Dependency type keyword
    ;; e.g. :java, :git-sha or :github-tag
@@ -47,7 +48,7 @@
    ;; e.g. {"nexus-snapshots" {:url "http://localhost:8081/repository/maven-snapshots/"}}
    repositories
    ;; Project type keyword
-   ;; e.g. :clojure, :leiningen, :shadow-cljs and so on.
+   ;; :clojure (deps.edn and bb.edn) or :github-action
    project
    ;; Changes URL for Version Control System (Nullable)
    changes-url
@@ -58,5 +59,5 @@
    only-newest-version?
    ;; Ignore versions that match the specified version range
    exclude-versions
-   ;; The parent dependency name
+   ;; Always nil. antq fills it for transitive dependencies, which yeesun doesn't check
    parent])

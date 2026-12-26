@@ -2,7 +2,6 @@
   (:require
    [antq.changelog :as changelog]
    [antq.core :as sut]
-   [antq.dep.clojure.tool :as dep.clj.tool]
    [antq.record :as r]
    [antq.test-helper :as h]
    [antq.test-report]
@@ -15,7 +14,6 @@
    [antq.util.os :as os]
    [antq.ver :as ver]
    [babashka.fs :as fs]
-   [clojure.string :as str]
    [clojure.test :as t]
    [matcher-combinators.matchers :as m]
    [matcher-combinators.test])
@@ -254,17 +252,7 @@
     (t/testing "non-Maven deps get no dates and no cooldown"
       (t/is (match? [{:released-at m/absent :cooldown m/absent}]
                     (outdated {:cooldown "7d"} :deps [(assoc dep :type :test)])))
-      (t/is (empty? @looked-up)))
-
-    (t/testing "--transitive: a held dep listed with its parent gives exit code 0"
-      (let [deps [(assoc dep :name "foo/parent")
-                  (assoc dep :name "foo/child" :parent "foo/parent")]
-            versions {"foo/parent" ["1.0.0"] "foo/child" ["4.0.0" "1.0.0"]}
-            exit-code #(with-redefs [sut/system-exit identity] (sut/exit %))]
-        (t/is (match? [{:name "foo/parent"} {:name "foo/child" :cooldown-version nil}]
-                      (outdated {:cooldown "7d"} :deps deps :versions versions)))
-        (t/is (= 0 (exit-code (outdated {:cooldown "7d"} :deps deps :versions versions))))
-        (t/is (= 1 (exit-code (outdated {} :deps deps :versions versions))))))))
+      (t/is (empty? @looked-up)))))
 
 (t/deftest exit-test
   (let [held {:latest-version "2" :cooldown "7d" :cooldown-version nil}
@@ -293,8 +281,7 @@
         dates {"3.0.0" (days-ago 1) "2.0.0" (days-ago 30)}
         run (fn [opts]
               (spit dep-file "")
-              (with-redefs [u.maven/initialize-proxy-setting! (constantly nil)
-                            sut/fetch-deps (constantly deps)
+              (with-redefs [sut/fetch-deps (constantly deps)
                             ver/get-sorted-versions (fn [d _] (versions (:name d)))
                             u.maven/release-date (fn [_ _ v] (get dates v))
                             sut/system-exit identity]
@@ -427,25 +414,17 @@
   [target-project-dir]
   (h/setup-deps-scenario
    target-project-dir
-   [["build.gradle"]
-    ["test_bb.edn"            "bb.edn"]
-    ["test_build.boot"        "build.boot"]
-    ["test_circle_ci.yml"     ".circleci/config.yml"]
+   [["test_bb.edn"            "bb.edn"]
     ["test_deps.edn"          "deps.edn"]
-    ["test_github_action.yml" ".github/workflows/test.yml"]
-    ["test_pom.xml"           "pom.xml"]
-    ["test_project_clj"       "project.clj"]
-    ["test_shadow-cljs.edn"   "shadow-cljs.edn"]]))
+    ["test_github_action.yml" ".github/workflows/test.yml"]]))
 
 (t/deftest fetch-deps-test
   (let [project-dir "target/test/fetch-deps-test"
         all-files (setup-deps-scenario project-dir)
-        dep-files #(dep-files project-dir %)
-        skip-gradle-log [{:level :warn :msg #"Skipping Gradle"}]]
+        dep-files #(dep-files project-dir %)]
 
-    (t/testing "antq project deps"
-      (t/is (match? (m/embeds ["bb.edn"
-                               "deps.edn"
+    (t/testing "yeesun project deps"
+      (t/is (match? (m/embeds ["deps.edn"
                                (if (os/windows?)
                                  #".github\\workflows\\.*"
                                  #".github/workflows/.*")])
@@ -465,21 +444,20 @@
                      (sut/fetch-deps {:files [{:project-type :clojure-cli
                                                :file (str (fs/file project-dir "deps.edn"))}]})))
             "one")
-      (t/is (match? {:ret (m/via dep-files #{"deps.edn" "pom.xml"})
+      (t/is (match? {:ret (m/via dep-files #{"deps.edn" "bb.edn"})
                      :logged []}
                     (h/with-log-capture
                      (sut/fetch-deps {:files [{:project-type :clojure-cli
                                                :file (str (fs/file project-dir "deps.edn"))}
-                                              {:project-type :pom
-                                               :file (str (fs/file project-dir "pom.xml"))}]})))
+                                              {:project-type :babashka
+                                               :file (str (fs/file project-dir "bb.edn"))}]})))
             "multiple")
-      (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
+      (t/is (match? {:ret (m/via dep-files all-files)
                      :logged [{:level :warn,
                                :msg (format "user specified file clojure-cli=%s already auto-discovered"
                                             (fs/file project-dir "deps.edn"))}]}
                     (h/with-log-capture
                      (sut/fetch-deps {:dirs [project-dir]
-                                      :skip #{:gradle}
                                       :files [{:project-type :clojure-cli
                                                :file (str (fs/file project-dir "deps.edn"))}]})))
             "file overlaps with discovered file of same project type")
@@ -493,98 +471,17 @@
 
     (t/testing "skip"
       (doseq [[skips expected-excluded-files]
-              [[#{}               ["build.gradle"]]
-               [#{:boot}          ["build.gradle" "build.boot"]]
-               [#{:clojure-cli}   ["build.gradle" "deps.edn"]]
-               [#{:github-action} ["build.gradle" (h/os-path ".github/workflows/test.yml")]]
-               [#{:pom}           ["build.gradle" "pom.xml"]]
-               [#{:shadow-cljs}   ["build.gradle" "shadow-cljs.edn"]]
-               [#{:leiningen}     ["build.gradle" "project.clj"]]
-               [#{:babashka}      ["build.gradle" "bb.edn"]]]]
+              [[#{}                          []]
+               [#{:clojure-cli}              ["deps.edn"]]
+               [#{:github-action}            [(h/os-path ".github/workflows/test.yml")]]
+               [#{:babashka}                 ["bb.edn"]]
+               [#{:babashka :clojure-cli}    ["bb.edn" "deps.edn"]]]]
         (t/testing (str "skip " skips)
           (t/is (match? {:ret (m/via dep-files (apply disj all-files expected-excluded-files))
-                         :logged skip-gradle-log}
+                         :logged []}
                         (h/with-log-capture
                          (sut/fetch-deps {:dirs [project-dir]
                                           :skip skips})))))))))
-
-(t/deftest fetch-deps-clojure-tools-test
-  (let [project-dir "target/test/fetch-deps-clojure-tools"
-        all-files (setup-deps-scenario project-dir)
-        dep-files #(dep-files project-dir %)
-        empty-dir (fs/file project-dir "empty-dir")]
-    (fs/create-dirs empty-dir)
-    (t/testing "tools don't exist"
-      (let [tools-dir (fs/file (fs/absolutize empty-dir))]
-        (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
-                       :logged []}
-                      (with-redefs [dep.clj.tool/tools-dir (constantly tools-dir)]
-                        (h/with-log-capture
-                         (sut/fetch-deps {:dirs [project-dir]
-                                          :skip #{:gradle}
-                                          :check-clojure-tools true})))))))
-    (t/testing "tool exists"
-      (let [tools-dir (fs/file (fs/absolutize "test/resources/dep/clojure-cli-tool"))
-            tool-file (str (fs/file tools-dir "dummy.edn"))]
-        (t/is (match? {:ret (m/via dep-files (-> all-files
-                                                 (disj "build.gradle")
-                                                 (conj tool-file)))
-                       :logged []}
-                      (h/with-log-capture
-                       (with-redefs [dep.clj.tool/tools-dir (constantly tools-dir)]
-                         (sut/fetch-deps {:dirs [project-dir]
-                                          :skip #{:gradle}
-                                          :check-clojure-tools true})))))
-        (t/testing "no dirs"
-          (t/is (match? {:ret (m/via dep-files (set [tool-file]))
-                         :logged []}
-                        (h/with-log-capture
-                         (with-redefs [dep.clj.tool/tools-dir (constantly tools-dir)]
-                           (sut/fetch-deps {:check-clojure-tools true}))))))))))
-
-(t/deftest ^:gradle fetch-deps-gradle-test
-  ;; gradle does not run on the entire broader set of of supported antq JDKs, hence this tagged
-  ;; isolated test to allow for explicit inclusion and exclusion
-  (let [project-dir "target/test/fetch-deps-gradle-test"
-        all-files (setup-deps-scenario project-dir)
-        dep-files #(dep-files project-dir %)]
-    (t/testing "hint is logged when not checking gradle"
-      (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
-                     :logged [{:level :warn
-                               :msg (str "Skipping Gradle project discovered via "
-                                         (h/os-path (fs/file project-dir "build.gradle"))
-                                         ", use:\n"
-                                         " --check-gradle to check it\n"
-                                         " --skip=gradle to suppress this message")}]}
-                    (h/with-log-capture
-                     (sut/fetch-deps {:dirs [project-dir]})))))
-    (t/testing "hint is suppressed with --skip=gradle"
-      (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
-                     :logged []}
-                    (h/with-log-capture
-                     (sut/fetch-deps {:dirs [project-dir]
-                                      :skip #{:gradle}})))))
-    (t/testing "--skip=gradle takes precedence over --check-gradle"
-      (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
-                     :logged []}
-                    (h/with-log-capture
-                     (sut/fetch-deps {:dirs [project-dir]
-                                      :skip #{:gradle}
-                                      :check-gradle true})))))
-    (t/testing "check all"
-      (t/is (match? {:ret (m/via dep-files all-files)
-                     :logged []}
-                    (h/with-log-capture
-                     (sut/fetch-deps {:dirs [project-dir]
-                                      :check-gradle true})))))
-    (t/testing "hint is not presented if no gradle project detected"
-      ;; NB: altering test scenario
-      (fs/delete (fs/path project-dir "build.gradle"))
-      (t/testing "check all"
-        (t/is (match? {:ret (m/via dep-files (disj all-files "build.gradle"))
-                       :logged []}
-                      (h/with-log-capture
-                       (sut/fetch-deps {:dirs [project-dir]}))))))))
 
 (t/deftest dupe-deps-deduped-test
   (let [project-dir "target/test/dupe-deps-deduped-test"
@@ -678,12 +575,6 @@
               (r/map->Dependency {:name "bar" :version "1.8.0" :file "project.clj" :only-newest-version? false})
               (r/map->Dependency {:name "bar" :version "1.9.0" :file "project.clj" :only-newest-version? false})})
            (set res)))))
-
-(t/deftest latest-test
-  (t/is (= "3.0.0"
-           (str/trim
-            (with-out-str
-              (sut/latest {:type :test :name 'foo/bar}))))))
 
 (t/deftest forced-artifacts-test
   (t/testing "default"

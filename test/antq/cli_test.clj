@@ -27,12 +27,6 @@
                 :info #".* usage help.* --help")
          m))
 
-(defn- res-err-tool
-  [m]
-  (merge (assoc (res {})
-                :info #".* usage help.* :help true")
-         m))
-
 (t/use-fixtures :once
   (fn [f]
     (fs/delete-tree (td))
@@ -50,8 +44,7 @@
   (with-redefs [u.file/home (constantly (td "fake-home"))]
     (t/testing "default options"
       (t/is (match? (res {:opts {:dirs ["."]
-                                 :reporter "table"
-                                 :usage-help-style :cli}})
+                                 :reporter "table"}})
                     (sut/parse-args []))))
 
     (t/testing "--exclude"
@@ -131,8 +124,8 @@
         (t/is (match? (res-err {:errors [{:cause :validate :msg #"Invalid value .*--file <project-type>: bad-type"}]})
                       (sut/parse-args [(str "--file=bad-type=" (td "file1"))]))
               "invalid type")
-        (t/is (match? (res-err {:errors [{:cause :validate :msg #"Invalid value .*--file <project-type>: clojure-tools"}]})
-                      (sut/parse-args ["--file" (str "clojure-tools=" (td "file1"))]))
+        (t/is (match? (res-err {:errors [{:cause :validate :msg #"Invalid value .*--file <project-type>: pom"}]})
+                      (sut/parse-args ["--file" (str "pom=" (td "file1"))]))
               "unsupported type")
         (t/is (match? (res-err {:errors [{:msg (str "Invalid value for --file <file>: file not found: " (td "file-missing"))}]})
                       (sut/parse-args ["--file" (str "clojure-cli=" (td "file-missing"))]))
@@ -149,14 +142,14 @@
                         (sut/parse-args ["--file" (str "babashka=" (td "file1"))
                                          "--file" (str "babashka=" (td "file1-link"))]))
                 "equivalent")
-          (t/is (match? (res-err {:errors [{:msg (str "--file values must be unique, dupe found: babashka=" (td "file1") " & pom=" (td "file1"))}]})
+          (t/is (match? (res-err {:errors [{:msg (str "--file values must be unique, dupe found: babashka=" (td "file1") " & clojure-cli=" (td "file1"))}]})
                         (sut/parse-args ["--file" (str "babashka=" (td "file1"))
-                                         "--file" (str "pom=" (td "file1"))]))
+                                         "--file" (str "clojure-cli=" (td "file1"))]))
                 "diff project type"))))
 
     (t/testing "--skip"
-      (t/is (match? (res {:opts {:skip #{:boot :clojure-cli}}})
-                    (sut/parse-args ["--skip" "boot"
+      (t/is (match? (res {:opts {:skip #{:babashka :clojure-cli}}})
+                    (sut/parse-args ["--skip" "babashka"
                                      "--skip=clojure-cli"])))
 
       (t/testing "validation error"
@@ -207,7 +200,7 @@
     (t/testing "all opts - all valid"
       (t/is (match? (res {:opts {:exclude ["art1" "art2@1.2.3" "art7"]
                                  :focus ["art3" "art4"]
-                                 :skip #{:pom :circle-ci :leiningen}
+                                 :skip #{:babashka :clojure-cli :github-action}
                                  :error-format "my error format"
                                  :reporter "json"
                                  :no-progress true
@@ -217,16 +210,12 @@
                                  :upgrade true
                                  :verbose true
                                  :force true
-                                 :download true
                                  :ignore-locals true
-                                 :check-clojure-tools true
-                                 :check-gradle true
                                  :no-changes true
-                                 :changes-in-table true
-                                 :transitive true}})
+                                 :changes-in-table true}})
                     (sut/parse-args ["--exclude" "art1:art2@1.2.3" "--exclude" "art7"
                                      "--focus" "art3" "--focus" "art4"
-                                     "--skip" "pom:circle-ci" "--skip" "leiningen"
+                                     "--skip" "babashka:clojure-cli" "--skip" "github-action"
                                      "--error-format" "my error format"
                                      "--reporter" "json"
                                      "--no-progress"
@@ -236,13 +225,9 @@
                                      "--upgrade"
                                      "--verbose"
                                      "--force"
-                                     "--download"
                                      "--ignore-locals"
-                                     "--check-clojure-tools"
-                                     "--check-gradle"
                                      "--no-changes"
-                                     "--changes-in-table"
-                                     "--transitive"]))))
+                                     "--changes-in-table"]))))
 
     (t/testing "errors and warnings"
       (t/is (match? (res-err {:warnings [{:cause :deprecation
@@ -258,14 +243,11 @@
                                      "--excude" "spello"]))))
 
     (t/testing "--version"
-      (t/is (match? (res {:info (cond
-                                  (System/getProperty "babashka.version") #"^antq \d+\..* on babashka \d+\."
-                                  (System/getProperty "jolt.version") #"^antq \d+\..* on jolt v?\d+\."
-                                  :else #"^antq \d+\..* on Java .*\d+.")})
+      (t/is (match? (res {:info #"^yeesun \d+\..* on jolt v?\d+\."})
                     (sut/parse-args ["--version"]))))
 
     (t/testing "--help"
-      (t/is (match? (res {:info #"(?ms)^antq \d+\..*^USAGE.*--upgrade.*repeat arg"})
+      (t/is (match? (res {:info #"(?ms)^yeesun \d+\..*^USAGE.*--upgrade.*repeat arg"})
                     (sut/parse-args ["--help"])))
       (t/testing "OS specific usage text"
         (t/is (match? (res {:info (if (os/windows?)
@@ -276,12 +258,10 @@
 (t/deftest cooldown-option-test
   (t/is (match? (res {:opts {:cooldown "7d"}}) (sut/parse-args ["--cooldown=7d"])))
   (t/is (match? (res {:opts {:cooldown "0d"}}) (sut/parse-args ["--cooldown" "0d"])))
-  (t/is (match? (res {:opts {:cooldown "7d"}}) (sut/validate-tool-opts {:cooldown "7d"})))
   (t/testing "the unit d is required"
     (t/is (match? (res-err {:errors [{:msg (str "Invalid value for option --cooldown: 7. "
                                                 "Expected a number of days with the unit d, e.g. 7d")}]})
-                  (sut/parse-args ["--cooldown=7"])))
-    (t/is (match? (res-err-tool {:errors [{:msg #":cooldown: 7\. Expected .* 7d"}]}) (sut/validate-tool-opts {:cooldown 7}))))
+                  (sut/parse-args ["--cooldown=7"]))))
   (t/testing "invalid values"
     (t/are [arg] (match? (res-err {:errors [{:msg #"Invalid value for option --cooldown"}]}) (sut/parse-args [arg]))
       "--cooldown=-1d"
@@ -289,103 +269,19 @@
       "--cooldown=7 d"
       "--cooldown=week")))
 
-(t/deftest validate-tool-opts
-  (with-redefs [u.file/home (constantly (td "fake-home"))]
-    (t/testing "defaults"
-      (t/is (match? (res {:opts {:dirs ["."]
-                                 :reporter "table"
-                                 :usage-help-style :clojure-tool}})
-                    (sut/validate-tool-opts {}))))
-
-    (t/testing "multi-value"
-      (t/is (match? (res {:opts {:dirs ["." (td "dir1") (td "dir2")]}})
-                    (sut/validate-tool-opts {:directory [(td "dir1") (td "dir2")]}))))
-
-    (t/testing "validated"
-      (t/is (match? (res {:opts {:reporter "edn"}})
-                    (sut/validate-tool-opts {:reporter "edn"}))))
-
-    (t/testing "deprecated"
-      (t/is (match? (res {:warnings [{:cause :deprecation
-                                      :msg #"no-diff.*deprecated.*use.*no-changes"}]
-                          :opts {:no-diff true}})
-                    (sut/validate-tool-opts {:no-diff true}))))
-
-    (t/testing "all opts - all valid"
-      (t/is (match? (res {:opts {:exclude ["art1" "art2@1.2.3"]
-                                 :focus ["art3" "art4"]
-                                 :skip #{:pom :circle-ci :leiningen}
-                                 :error-format "my error format"
-                                 :reporter "json"
-                                 :no-color true
-                                 :dirs [(td "dir1") (td "dir2") "~/dirf1"]
-                                 :upgrade true
-                                 :verbose true
-                                 :force true
-                                 :download true
-                                 :ignore-locals true
-                                 :check-clojure-tools true
-                                 :no-changes true
-                                 :changes-in-table true
-                                 :transitive true}})
-                    (sut/validate-tool-opts {:exclude "art1:art2@1.2.3" ; try colon separated for multi
-                                             :focus ["art3" "art4"]     ; try vector for multi
-                                             :skip "pom:circle-ci:leiningen"
-                                             :error-format "my error format"
-                                             :reporter "json"
-                                             :no-color true
-                                             :directory [(td "dir1") (td "dir2") "~/dirf1"]
-                                             :exclude-cwd true
-                                             :upgrade true
-                                             :verbose true
-                                             :force true
-                                             :download true
-                                             :ignore-locals true
-                                             :check-clojure-tools "FOO" ; test coercion to boolean
-                                             :no-changes true
-                                             :changes-in-table true
-                                             :transitive true}))))
-
-    (t/testing "errors and warnings"
-      (t/is (match? (res-err-tool {:warnings [{:cause :deprecation
-                                               :msg #"no-diff.*deprecated.*use.*no-changes"}]
-                                   :errors [{:cause :validate :msg #"Invalid value.*directory.*no-dir"}
-                                            {:cause :validate :msg #"Invalid value.*reporter.*foo"}
-                                            {:cause :validate :msg #"Invalid value.*skip.*nope"}
-                                            {:cause :restrict :msg #"Unknown option.*excude"}]})
-                    (sut/validate-tool-opts {:reporter "foo"
-                                             :skip ["nope"]
-                                             :directory [(td "no-dir")]
-                                             :no-diff true
-                                             :excude "spello"}))))
-
-    (t/testing "version"
-      (t/is (match? (res {:info (cond
-                                  (System/getProperty "babashka.version") #"^antq \d+\..* on babashka \d+\."
-                                  (System/getProperty "jolt.version") #"^antq \d+\..* on jolt v?\d+\."
-                                  :else #"^antq \d+\..* on Java .*\d+.")})
-                    (sut/validate-tool-opts {:version true}))))
-
-    (t/testing "help"
-      (t/is (match? (res {:info #"(?ms)^antq \d+\..*^USAGE.*:upgrade.*use a vector"})
-                    (sut/validate-tool-opts {:help true}))))))
-
 (defn- complete
   [& words]
   (with-out-str
     (sut/completions (into ["org.babashka.cli/completions" "complete" "--shell" "zsh" "--"] words))))
 
-;; with-out-str does not capture built-in babashka.cli output on bb: https://github.com/babashka/babashka/issues/2193
 (t/deftest completions-test
-  (when-not (System/getProperty "babashka.version")
-    (t/testing "--skip completes project types"
-      (t/is (= ["babashka" "boot"]
-               (map #(first (str/split % #"\t"))
-                    (str/split-lines (complete "--skip" "b"))))))
+  (t/testing "--skip completes project types"
+    (t/is (= ["babashka"]
+             (map #(first (str/split % #"\t"))
+                  (str/split-lines (complete "--skip" "b"))))))
 
-    (t/testing "--rep completes --reporter"
-      (t/is (str/starts-with? (complete "--rep") "--reporter")))
+  (t/testing "--rep completes --reporter"
+    (t/is (str/starts-with? (complete "--rep") "--reporter")))
 
-    (t/testing "completion omits internal and deprecated options"
-      (t/is (= "" (complete "--usage")))
-      (t/is (= "" (complete "--no-diff"))))))
+  (t/testing "completion omits deprecated options"
+    (t/is (= "" (complete "--no-diff")))))
