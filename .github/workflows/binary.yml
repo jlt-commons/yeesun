@@ -6,7 +6,8 @@ name: binary
 #
 # A release happens only when a v* tag is pushed, or when "Run workflow" on main
 # is given a version, which tags that commit. The v keeps these tags apart from
-# antq's own (2.12.1), which are still in this repository.
+# antq's own (2.12.1), which are still in this repository. It waits for every
+# platform, so a release always has all the archives.
 on:
   push:
     branches: [main]
@@ -38,8 +39,10 @@ jobs:
           # 22.04's glibc, so the binary runs there and on anything newer
           - os: ubuntu-22.04
             target: x86_64-linux
-          # macOS (os: macos-latest, target: aarch64-macos) is off: GitHub was too
-          # short of macOS runners to start the job, and a release waits for it
+          # GitHub drops this job when it is short of macOS runners, and
+          # rerun-unacquired.yml starts it again
+          - os: macos-latest
+            target: aarch64-macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -171,7 +174,9 @@ jobs:
       - name: Release
         run: |
           cat > notes.md <<'NOTES'
-          A standalone yeesun binary for Linux (x86_64). It needs no JVM, Clojure or Jolt, only git, OpenSSL 3 and libyaml. On macOS, build it from source for now: see README.md.
+          Standalone yeesun binaries for Linux (x86_64) and macOS (arm64). They need no JVM, Clojure or Jolt, only git, OpenSSL 3 and libyaml.
+
+          The macOS binary is unsigned. Clear the quarantine flag before the first run: `xattr -d com.apple.quarantine yeesun`.
 
           See CHANGELOG.md for what changed, and README.md for the options.
           NOTES

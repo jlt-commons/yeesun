@@ -4,6 +4,12 @@ Changes made in Yeesun since it split off from [antq](https://github.com/clj-com
 
 ## Unreleased
 
+### Added
+
+- Releases have a macOS (arm64) binary next to the Linux one.
+
+## 0.1.0 (2026-12-26)
+
 ### Breaking
 
 - Yeesun runs on Jolt only. It no longer runs on the JVM or babashka, so `clojure -M -m antq.core` with Yeesun as a git dep stops working. Use the binary.
