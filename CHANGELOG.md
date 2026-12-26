@@ -2,7 +2,13 @@
 
 Changes made in Yeesun since it split off from [antq](https://github.com/clj-commons/antq). For what came before, see [antq's changelog](doc/antq-changelog.adoc).
 
-## Unreleased
+## 0.1.1
+
+### Added
+
+- Releases have a macOS (arm64) binary next to the Linux one.
+
+## 0.1.0
 
 ### Breaking
 

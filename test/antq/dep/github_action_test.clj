@@ -29,6 +29,7 @@
   (t/is (match? (m/nested-equals
                  [{:project-type :github-action :file (h/os-path "./.github/workflows/binary.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/lint.yml")}
+                  {:project-type :github-action :file (h/os-path "./.github/workflows/rerun-unacquired.yml")}
                   {:project-type :github-action :file (h/os-path "./.github/workflows/reviewdog.yml")}])
                 (sut/discover-files {:dirs ["."]})))
   (t/testing "composite actions are found too"

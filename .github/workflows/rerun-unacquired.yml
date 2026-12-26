@@ -1,0 +1,49 @@
+name: rerun unacquired
+
+# When GitHub is short of macOS runners, it drops a queued job after about 15
+# minutes with "The job was not acquired by Runner of type hosted even after
+# multiple attempts", and the run fails without having run a step of it. This
+# reruns such a job, and only such a job: one that got a runner and failed is
+# left alone. Rerunning a job also reruns the ones that need it, so a release
+# held up by a dropped build is published once that build passes.
+#
+# Adapted from jolt's workflow of the same name.
+on:
+  workflow_run:
+    workflows: [binary]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    name: Rerun a job that never got a runner
+    # Nine reruns at most, so it gives up after about two and a half hours. After
+    # that, use "Re-run failed jobs" on the run.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Find the job and rerun it
+        run: |
+          set -euo pipefail
+          # One job at a time. Another in the same state is found when this
+          # attempt completes.
+          ids=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+                  --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          for id in $ids; do
+            n=$(gh api "repos/$REPO/check-runs/$id/annotations" \
+                  --jq '[.[] | select(.message | startswith("The job was not acquired by Runner"))] | length')
+            if [ "$n" -gt 0 ]; then
+              echo "rerunning job $id of run $RUN_ID"
+              gh api -X POST "repos/$REPO/actions/jobs/$id/rerun"
+              exit 0
+            fi
+          done
+          echo "every job in run $RUN_ID got a runner"
